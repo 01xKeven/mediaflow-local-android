@@ -75,7 +75,7 @@ jobs:
             app/src/main/jniLibs/armeabi-v7a/libcloudflared.so
             app/src/main/jniLibs/x86_64/libcloudflared.so
             app/src/main/jniLibs/x86/libcloudflared.so
-          key: cloudflared-android-dns-v1
+          key: cloudflared-android-dns-v2
 
       - name: Set up Go (for cloudflared Android build)
         if: steps.cf-cache.outputs.cache-hit != 'true'
@@ -88,6 +88,21 @@ jobs:
         run: |
           set -euo pipefail
           git clone --depth 1 https://github.com/cloudflare/cloudflared.git _cloudflared_src
+          python3 - <<'PYEOF'
+          p = "_cloudflared_src/edgediscovery/allregions/discovery.go"
+          with open(p, "r", encoding="utf-8") as f:
+              s = f.read()
+          old1 = "netLookupSRV = net.DefaultResolver.LookupSRV"
+          new1 = "netLookupSRV = func(ctx context.Context, service, proto, name string) (string, []*net.SRV, error) { return net.DefaultResolver.LookupSRV(ctx, service, proto, name) }"
+          old2 = "netLookupIP  = net.DefaultResolver.LookupIPAddr"
+          new2 = "netLookupIP  = func(ctx context.Context, host string) ([]net.IPAddr, error) { return net.DefaultResolver.LookupIPAddr(ctx, host) }"
+          assert old1 in s, "netLookupSRV line not found"
+          assert old2 in s, "netLookupIP line not found"
+          s = s.replace(old1, new1, 1).replace(old2, new2, 1)
+          with open(p, "w", encoding="utf-8") as f:
+              f.write(s)
+          print("Patched edgediscovery/allregions/discovery.go successfully")
+          PYEOF
           cat > _cloudflared_src/cmd/cloudflared/android_dns.go <<'EOF'
           package main
 
@@ -106,6 +121,13 @@ jobs:
           			var lastErr error
           			for _, srv := range servers {
           				conn, err := d.DialContext(ctx, "udp", srv)
+          				if err == nil {
+          					return conn, nil
+          				}
+          				lastErr = err
+          			}
+          			for _, srv := range servers {
+          				conn, err := d.DialContext(ctx, "tcp", srv)
           				if err == nil {
           					return conn, nil
           				}
@@ -185,13 +207,13 @@ jobs:
           cp app/build/outputs/apk/mobile/release/app-mobile-universal-release.apk dist/mediaflow-local-universal.apk
           ls -lh dist/
 
-          TAG="v1.1.4-es"
+          TAG="v1.1.5-es"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/*.apk --clobber
           else
             gh release create "$TAG" dist/*.apk \
-              --title "MediaFlow Local v1.1.4 (Español)" \
-              --notes "Corrige el error TLS (x509 unknown authority) de cloudflared en Android empaquetando certificados CA (SSL_CERT_FILE), evita el doble arranque y acelera builds futuros con caché."
+              --title "MediaFlow Local v1.1.5 (Español)" \
+              --notes "Corrige definitivamente el DNS de cloudflared para SRV/edge discovery en Android (parcheando netLookupSRV/netLookupIP en edgediscovery/allregions/discovery.go con fallback TCP) y evita bloqueos en 'conectando túnel'."
           fi
           # Keep only the latest release visible
           for old in $(gh release list --json tagName -q '.[].tagName'); do
