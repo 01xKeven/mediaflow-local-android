@@ -26,7 +26,7 @@ private const val PREFS_NAME = "mediaflow_tunnel_prefs"
 private const val KEY_TUNNEL_ID = "tunnel_id"
 private const val KEY_TUNNEL_SECRET = "tunnel_secret"
 private const val WORKER_BASE = "https://mb-addon-test.worker-vidhide.workers.dev"
-private val TRY_CF_PATTERN = Pattern.compile("https://[a-z0-9-]+\\.trycloudflare\\.com", Pattern.CASE_INSENSITIVE)
+private val TRY_CF_PATTERN = Pattern.compile("https://(?!api\\.)[a-z0-9-]+\\.trycloudflare\\.com", Pattern.CASE_INSENSITIVE)
 
 class TunnelManager(
     private val context: Context,
@@ -108,10 +108,12 @@ class TunnelManager(
             readJob = scope.launch {
                 try {
                     BufferedReader(InputStreamReader(proc.inputStream)).use { reader ->
+                        var linesSeen = 0
                         while (true) {
                             val line = reader.readLine() ?: break
                             val clean = line.trim()
                             if (clean.isEmpty()) continue
+                            linesSeen++
 
                             val m = TRY_CF_PATTERN.matcher(clean)
                             if (m.find()) {
@@ -123,7 +125,10 @@ class TunnelManager(
                                     onUrlReady?.invoke(aliasUrl)
                                 }
                             } else if (
+                                _tunnelUrl.value == null ||
+                                linesSeen <= 40 ||
                                 clean.contains("ERR", ignoreCase = true) ||
+                                clean.contains("WRN", ignoreCase = true) ||
                                 clean.contains("Registered tunnel connection", ignoreCase = true) ||
                                 clean.contains("failed", ignoreCase = true)
                             ) {
@@ -136,11 +141,12 @@ class TunnelManager(
                         onLog("tunnel: lectura detenida (${t.message})")
                     }
                 } finally {
+                    val exitCode = try { proc.waitFor() } catch (_: Exception) { -1 }
                     val exited = proc === process
                     if (exited) {
                         process = null
                         _tunnelUrl.value = null
-                        onLog("tunnel: proceso finalizado")
+                        onLog("tunnel: proceso finalizado (codigo=$exitCode)")
                     }
                 }
             }
