@@ -26,6 +26,7 @@ import com.mediaflow.proxy.BatteryOptimization
 import com.mediaflow.proxy.MainActivity
 import com.mediaflow.proxy.NetworkUtils
 import com.mediaflow.proxy.ProxyService
+import com.mediaflow.proxy.StartIoAds
 import com.mediaflow.proxy.databinding.FragmentStatusBinding
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -156,10 +157,25 @@ class StatusFragment : Fragment() {
     private fun proceedWithBatteryCheck() {
         val svc = (activity as? MainActivity)?.proxyService
         if (BatteryOptimization.isIgnored(requireContext())) {
-            showActivatedDialogOnNextRunning = true
-            startProxyNow(svc)
+            activateWithAd(svc)
         } else {
             requireBatteryExemption(svc)
+        }
+    }
+
+    private fun activateWithAd(svc: ProxyService?) {
+        val act = activity ?: return
+        binding.btnToggle.isEnabled = false
+        binding.btnToggle.text = "Cargando anuncio…"
+        StartIoAds.showLongestAdThenRun(act) {
+            if (_binding != null) {
+                binding.btnToggle.isEnabled = true
+                if (!vm.isRunning.value) {
+                    binding.btnToggle.text = "Activar MediaFlow"
+                }
+            }
+            showActivatedDialogOnNextRunning = true
+            startProxyNow(svc)
         }
     }
 
@@ -226,8 +242,7 @@ class StatusFragment : Fragment() {
         val svc = awaitingBatteryExemptionForSvc ?: return
         awaitingBatteryExemptionForSvc = null
         if (BatteryOptimization.isIgnored(requireContext())) {
-            showActivatedDialogOnNextRunning = true
-            startProxyNow(svc)
+            activateWithAd(svc)
         } else {
             Toast.makeText(
                 requireContext(),

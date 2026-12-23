@@ -1,3 +1,5 @@
 -keep class com.mediaflow.proxy.** { *; }
+-keep class com.startapp.** { *; }
+-dontwarn com.startapp.**
 -keepattributes *Annotation*
 -keepattributes SourceFile,LineNumberTable

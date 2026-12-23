@@ -22,8 +22,8 @@ android {
         applicationId = "com.mediaflow.proxy"
         minSdk = 21
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.1.5"
+        versionCode = 8
+        versionName = "1.1.6"
     }
 
     // Two product flavors — mobile (Material 3 phone/tablet UI) and tv
@@ -108,6 +108,9 @@ dependencies {
     implementation(libs.datastore.preferences)
     implementation(libs.coroutines.android)
     implementation(libs.preference.ktx)
+
+    // Start.io ads only in the mobile APK (Rewarded Video on Activate click).
+    "mobileImplementation"("com.startapp:inapp-sdk:5.+")
 
     // Leanback is needed only by the tv flavor's BrowseSupportFragment +
     // GuidedStepSupportFragment — pulling it via tvImplementation keeps it

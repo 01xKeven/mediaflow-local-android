@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Mobile flavor manifest overlay: Material 3 theme + phone/tablet
-     launcher entry point. -->
+     launcher entry point + Start.io ads configuration. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
+
     <application android:theme="@style/Theme.MediaflowProxy">
+
+        <meta-data
+            android:name="com.startapp.sdk.APPLICATION_ID"
+            android:value="211264258" />
 
         <activity
             android:name=".MainActivity"

@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.mediaflow.proxy.UpdateChecker
 import com.mediaflow.proxy.UpdateInstaller
+import com.mediaflow.proxy.StartIoAds
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 class MainActivity : AppCompatActivity() {
@@ -78,6 +79,8 @@ class MainActivity : AppCompatActivity() {
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        StartIoAds.init(this)
 
         val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                       Configuration.UI_MODE_NIGHT_YES
