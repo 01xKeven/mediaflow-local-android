@@ -1,0 +1,126 @@
+name: Build Signed APK (ES)
+
+on:
+  workflow_dispatch:
+    inputs:
+      proxy_release:
+        description: "mediaflow-proxy-light release tag to bundle (empty = latest)"
+        default: ""
+        required: false
+  push:
+    branches: [ main ]
+
+env:
+  PROXY_REPO: mhdzumair/mediaflow-proxy-light
+
+permissions:
+  contents: write
+
+jobs:
+  build-mobile-apk:
+    name: Build Spanish MediaFlow Local APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Download latest mediaflow-proxy-light Android binaries
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PROXY_TAG_INPUT: ${{ github.event.inputs.proxy_release }}
+        run: |
+          set -euo pipefail
+          if [ -n "$PROXY_TAG_INPUT" ]; then
+            PROXY_TAG="$PROXY_TAG_INPUT"
+          else
+            PROXY_TAG=$(gh release view --repo "$PROXY_REPO" --json tagName -q .tagName)
+          fi
+          echo "Bundling proxy release: $PROXY_TAG"
+
+          mkdir -p _proxy_assets
+          gh release download "$PROXY_TAG" \
+            --repo "$PROXY_REPO" \
+            --pattern 'mediaflow-proxy-light-android-*.tar.gz' \
+            --dir _proxy_assets
+
+          for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+            tarfile="_proxy_assets/mediaflow-proxy-light-android-${abi}.tar.gz"
+            dest="app/src/main/jniLibs/${abi}"
+            mkdir -p "$dest"
+            tar -xzf "$tarfile" -C "$dest"
+            test -f "$dest/libmediaflow-proxy.so"
+            echo "  $abi: $(du -h "$dest/libmediaflow-proxy.so" | cut -f1)"
+          done
+
+      - name: Prepare signing keystore
+        env:
+          SIGNING_KEY_STORE_BASE64: ${{ secrets.SIGNING_KEY_STORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -n "${SIGNING_KEY_STORE_BASE64:-}" ]; then
+            echo "$SIGNING_KEY_STORE_BASE64" | base64 -d > app/release.keystore
+            echo "Using repository signing keystore."
+          else
+            keytool -genkeypair -v \
+              -keystore app/release.keystore \
+              -storetype PKCS12 \
+              -alias mediaflow \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass mediaflow123 \
+              -keypass mediaflow123 \
+              -dname "CN=MediaFlow Local, OU=Community, O=01xKeven, L=Home, ST=NA, C=ES"
+            echo "SIGNING_KEY_STORE_PASSWORD=mediaflow123" >> "$GITHUB_ENV"
+            echo "SIGNING_KEY_ALIAS=mediaflow" >> "$GITHUB_ENV"
+            echo "SIGNING_KEY_PASSWORD=mediaflow123" >> "$GITHUB_ENV"
+            echo "Generated temporary signing keystore so APK is installable."
+          fi
+
+      - name: Cache Gradle
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+
+      - name: Assemble signed mobile release APKs
+        env:
+          SIGNING_KEY_STORE_PASSWORD: ${{ secrets.SIGNING_KEY_STORE_PASSWORD || env.SIGNING_KEY_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS || env.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD || env.SIGNING_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleMobileRelease --no-daemon
+
+      - name: Rename and publish APKs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp app/build/outputs/apk/mobile/release/app-mobile-arm64-v8a-release.apk dist/mediaflow-local-arm64-v8a.apk
+          cp app/build/outputs/apk/mobile/release/app-mobile-armeabi-v7a-release.apk dist/mediaflow-local-armeabi-v7a.apk
+          cp app/build/outputs/apk/mobile/release/app-mobile-universal-release.apk dist/mediaflow-local-universal.apk
+          ls -lh dist/
+
+          TAG="v1.0.0-es"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.apk --clobber
+          else
+            gh release create "$TAG" dist/*.apk \
+              --title "MediaFlow Local v1.0.0 (Español)" \
+              --notes "APK de 1 solo botón en español para correr MediaFlow Proxy Light localmente en tu red Wi-Fi de casa. Recomendado: mediaflow-local-arm64-v8a.apk (o universal si no sabes tu arquitectura)."
+          fi
+
+      - name: Upload APKs as artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: mediaflow-local-apks
+          path: dist/*.apk
+          if-no-files-found: error

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item
+        android:id="@+id/nav_status"
+        android:icon="@android:drawable/ic_media_play"
+        android:title="Inicio" />
+
+    <item
+        android:id="@+id/nav_config"
+        android:icon="@android:drawable/ic_menu_preferences"
+        android:title="Ajustes" />
+
+    <item
+        android:id="@+id/nav_metrics"
+        android:icon="@android:drawable/ic_menu_info_details"
+        android:title="Métricas" />
+
+</menu>

@@ -1,0 +1,228 @@
+package com.mediaflow.proxy.ui
+
+import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.activityViewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.mediaflow.proxy.BatteryOptimization
+import com.mediaflow.proxy.MainActivity
+import com.mediaflow.proxy.NetworkUtils
+import com.mediaflow.proxy.ProxyService
+import com.mediaflow.proxy.databinding.FragmentStatusBinding
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+
+class StatusFragment : Fragment() {
+
+    private var _binding: FragmentStatusBinding? = null
+    private val binding get() = _binding!!
+    private val vm: MainViewModel by activityViewModels()
+
+    private var awaitingBatteryExemptionForSvc: ProxyService? = null
+    private var showActivatedDialogOnNextRunning = false
+
+    private val notificationPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        // Continue regardless of choice so the proxy still starts.
+        proceedWithBatteryCheck()
+    }
+
+    override fun onCreateView(
+        inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
+    ): View {
+        _binding = FragmentStatusBinding.inflate(inflater, container, false)
+        return binding.root
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                combine(vm.isRunning, vm.config) { running, cfg -> running to cfg }.collect { (running, cfg) ->
+                    val lanUrl = NetworkUtils.buildAccessUrl(cfg.port)
+                    val password = cfg.apiPassword.ifEmpty { "mediaflow" }
+
+                    binding.btnToggle.text = if (running) "Detener MediaFlow" else "Activar MediaFlow"
+                    binding.statusDot.background?.mutate()?.setTint(
+                        if (running) Color.parseColor("#4CAF50") else Color.parseColor("#F44336")
+                    )
+
+                    binding.tvStatus.text = if (running) "Activo en tu red Wi-Fi" else "Detenido"
+                    binding.tvSubtitle.text = if (running) {
+                        "Listo para usar en tu celular, TV o PC conectados al mismo Wi-Fi."
+                    } else {
+                        "Pulsa el botón para activar MediaFlow en toda tu red Wi-Fi de casa."
+                    }
+
+                    binding.cardConnection.visibility = if (running) View.VISIBLE else View.GONE
+                    binding.tvProxyUrl.text = lanUrl
+                    binding.tvProxyPassword.text = password
+
+                    binding.btnOpenBrowser.isEnabled = running
+                    binding.btnOpenBrowser.setOnClickListener {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:${cfg.port}")))
+                    }
+
+                    binding.btnCopyUrl.setOnClickListener {
+                        copyText("URL de MediaFlow", lanUrl)
+                    }
+                    binding.btnCopyPassword.setOnClickListener {
+                        copyText("Contraseña de MediaFlow", password)
+                    }
+
+                    if (running && showActivatedDialogOnNextRunning) {
+                        showActivatedDialogOnNextRunning = false
+                        showActivatedDialog(lanUrl, password)
+                    }
+                }
+            }
+        }
+
+        // Logs
+        viewLifecycleOwner.lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                vm.logs.collect { lines ->
+                    binding.tvLogs.text = lines.joinToString("\n")
+                    binding.scrollLogs.post { binding.scrollLogs.fullScroll(View.FOCUS_DOWN) }
+                }
+            }
+        }
+
+        binding.btnToggle.setOnClickListener {
+            val svc = (activity as? MainActivity)?.proxyService
+            if (vm.isRunning.value) {
+                showActivatedDialogOnNextRunning = false
+                svc?.stopProxy()
+                return@setOnClickListener
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                proceedWithBatteryCheck()
+            }
+        }
+
+        binding.btnClearLogs.setOnClickListener { vm.clearLogs() }
+
+        binding.btnExportLogs.setOnClickListener {
+            val text = vm.logs.value.joinToString("\n")
+            if (text.isBlank()) return@setOnClickListener
+            startActivity(Intent.createChooser(
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "MediaFlow Local Logs")
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }, "Exportar registro"
+            ))
+        }
+    }
+
+    private fun proceedWithBatteryCheck() {
+        val svc = (activity as? MainActivity)?.proxyService
+        if (BatteryOptimization.isIgnored(requireContext())) {
+            showActivatedDialogOnNextRunning = true
+            startProxyNow(svc)
+        } else {
+            requireBatteryExemption(svc)
+        }
+    }
+
+    private fun startProxyNow(svc: ProxyService?) {
+        if (svc != null) {
+            svc.startProxy()
+        } else {
+            requireContext().startForegroundService(
+                Intent(requireContext(), ProxyService::class.java)
+            )
+        }
+    }
+
+    private fun requireBatteryExemption(svc: ProxyService?) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Permiso necesario")
+            .setMessage(
+                "Para que Android no cierre MediaFlow en segundo plano, " +
+                    "pulsa 'Permitir' y desactiva el ahorro de batería para esta app.\n\n" +
+                    "Así tus videos no se cortarán al cambiar a Stremio."
+            )
+            .setCancelable(false)
+            .setPositiveButton("Permitir") { _, _ ->
+                awaitingBatteryExemptionForSvc = svc
+                BatteryOptimization.requestExemption(requireContext())
+            }
+            .setNegativeButton("Cancelar") { _, _ ->
+                Toast.makeText(
+                    requireContext(),
+                    "No se activó: se necesita quitar el ahorro de batería.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            .show()
+    }
+
+    private fun showActivatedDialog(lanUrl: String, password: String) {
+        if (!isAdded) return
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("¡MediaFlow está activo!")
+            .setMessage(
+                "Mantén este teléfono encendido y conectado a tu Wi-Fi.\n\n" +
+                    "URL (toda tu red de casa):\n$lanUrl\n\n" +
+                    "Contraseña:\n$password"
+            )
+            .setPositiveButton("Copiar URL") { _, _ -> copyText("URL de MediaFlow", lanUrl) }
+            .setNeutralButton("Copiar clave") { _, _ -> copyText("Contraseña de MediaFlow", password) }
+            .setNegativeButton("Cerrar", null)
+            .show()
+    }
+
+    private fun copyText(label: String, text: String) {
+        val cm = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText(label, text))
+        Toast.makeText(requireContext(), "$label copiada", Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val svc = awaitingBatteryExemptionForSvc ?: return
+        awaitingBatteryExemptionForSvc = null
+        if (BatteryOptimization.isIgnored(requireContext())) {
+            showActivatedDialogOnNextRunning = true
+            startProxyNow(svc)
+        } else {
+            Toast.makeText(
+                requireContext(),
+                "No se quitó el ahorro de batería — MediaFlow no se activó.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
+        _binding = null
+    }
+}
