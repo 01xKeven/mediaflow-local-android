@@ -107,13 +107,13 @@ class ConfigFragment : Fragment() {
 
     private fun checkForUpdates() {
         binding.btnCheckUpdate.isEnabled = false
-        binding.btnCheckUpdate.text = "Checking…"
+        binding.btnCheckUpdate.text = "Buscando…"
         viewLifecycleOwner.lifecycleScope.launch {
             val info = UpdateChecker.check(requireContext(), force = true)
             binding.btnCheckUpdate.isEnabled = true
-            binding.btnCheckUpdate.text = "Check for Updates"
+            binding.btnCheckUpdate.text = "Buscar actualizaciones"
             if (info == null) {
-                Toast.makeText(requireContext(), "You're up to date!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(requireContext(), "¡Ya tienes la última versión!", Toast.LENGTH_SHORT).show()
                 return@launch
             }
             showUpdateDialog(info)
@@ -122,10 +122,10 @@ class ConfigFragment : Fragment() {
 
     private fun showUpdateDialog(info: UpdateChecker.UpdateInfo) {
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Update available — ${info.version}")
-            .setMessage("A new version is available. Download and install now?")
-            .setPositiveButton("Download") { _, _ -> startDownload(info.downloadUrl) }
-            .setNegativeButton("Later", null)
+            .setTitle("Actualización disponible — ${info.version}")
+            .setMessage("Hay una nueva versión disponible. ¿Descargar e instalar ahora?")
+            .setPositiveButton("Descargar") { _, _ -> startDownload(info.downloadUrl) }
+            .setNegativeButton("Más tarde", null)
             .show()
     }
 
@@ -135,15 +135,15 @@ class ConfigFragment : Fragment() {
         val ctx = requireContext()
         if (!UpdateInstaller.canInstall(ctx)) {
             MaterialAlertDialogBuilder(ctx)
-                .setTitle("Allow installation")
+                .setTitle("Permitir instalación")
                 .setMessage(
-                    "To install updates, enable \"Install unknown apps\" for this app " +
-                        "in the system settings, then try again."
+                    "Para instalar actualizaciones, activa \"Instalar apps desconocidas\" para esta app " +
+                        "en los ajustes del sistema y vuelve a intentarlo."
                 )
-                .setPositiveButton("Open Settings") { _, _ ->
+                .setPositiveButton("Abrir ajustes") { _, _ ->
                     UpdateInstaller.requestInstallPermission(ctx)
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton("Cancelar", null)
                 .show()
             return
         }
@@ -154,10 +154,10 @@ class ConfigFragment : Fragment() {
             textSize = 16f
         }
         val dialog = MaterialAlertDialogBuilder(ctx)
-            .setTitle("Downloading update…")
+            .setTitle("Descargando actualización…")
             .setView(progressView)
             .setCancelable(false)
-            .setNegativeButton("Cancel") { _, _ -> downloadJob?.cancel() }
+            .setNegativeButton("Cancelar") { _, _ -> downloadJob?.cancel() }
             .show()
 
         downloadJob = viewLifecycleOwner.lifecycleScope.launch {
@@ -168,7 +168,7 @@ class ConfigFragment : Fragment() {
             if (file != null) {
                 UpdateInstaller.install(ctx, file)
             } else {
-                Toast.makeText(ctx, "Download failed — check your connection.", Toast.LENGTH_LONG).show()
+                Toast.makeText(ctx, "Error al descargar — revisa tu conexión.", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -193,11 +193,11 @@ class ConfigFragment : Fragment() {
                 populate(imported)
                 Toast.makeText(
                     requireContext(),
-                    "Config imported — Save to apply to a running proxy",
+                    "Configuración importada — Pulsa Guardar para aplicar al proxy activo",
                     Toast.LENGTH_LONG
                 ).show()
             } catch (e: Exception) {
-                Toast.makeText(requireContext(), "Import failed: ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(requireContext(), "Error al importar: ${e.message}", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -223,9 +223,9 @@ class ConfigFragment : Fragment() {
                     putExtra(Intent.EXTRA_SUBJECT, "MediaFlow Proxy config")
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                startActivity(Intent.createChooser(send, "Export config"))
+                startActivity(Intent.createChooser(send, "Exportar configuración"))
             } catch (e: Exception) {
-                Toast.makeText(requireContext(), "Export failed: ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(requireContext(), "Error al exportar: ${e.message}", Toast.LENGTH_LONG).show()
             }
         }
     }

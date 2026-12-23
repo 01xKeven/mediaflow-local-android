@@ -76,9 +76,9 @@ class MetricsFragment : Fragment() {
             binding.tvMpdReqs.text      = obj.optLong("mpd_requests").toString()
             binding.tvTelegramReqs.text = obj.optLong("telegram_requests").toString()
             binding.tvExtractorReqs.text= obj.optLong("extractor_requests").toString()
-            binding.tvRefreshStatus.text = "Live"
+            binding.tvRefreshStatus.text = "En vivo"
         } catch (_: Exception) {
-            binding.tvRefreshStatus.text = "Offline"
+            binding.tvRefreshStatus.text = "Sin conexión"
         }
     }
 

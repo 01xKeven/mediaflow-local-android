@@ -21,14 +21,14 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Proxy Metrics"
+                android:text="Métricas del Proxy"
                 android:textAppearance="?attr/textAppearanceTitleLarge" />
 
             <TextView
                 android:id="@+id/tvRefreshStatus"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Live"
+                android:text="En vivo"
                 android:textSize="12sp"
                 android:textColor="?attr/colorPrimary" />
         </LinearLayout>
@@ -48,7 +48,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="UPTIME"
+                    android:text="TIEMPO ACTIVO"
                     android:textAppearance="?attr/textAppearanceLabelSmall"
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:layout_marginBottom="4dp" />
@@ -86,7 +86,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="TOTAL REQUESTS"
+                        android:text="PETICIONES TOTALES"
                         android:textAppearance="?attr/textAppearanceLabelSmall"
                         android:textColor="?attr/colorOnSurfaceVariant"
                         android:layout_marginBottom="4dp" />
@@ -116,7 +116,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="ACTIVE STREAMS"
+                        android:text="CONEXIONES ACTIVAS"
                         android:textAppearance="?attr/textAppearanceLabelSmall"
                         android:textColor="?attr/colorOnSurfaceVariant"
                         android:layout_marginBottom="4dp" />
@@ -146,7 +146,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="DATA SERVED"
+                    android:text="DATOS ENVIADOS"
                     android:textAppearance="?attr/textAppearanceLabelSmall"
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:layout_marginBottom="4dp" />
@@ -175,7 +175,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="REQUESTS BY TYPE"
+                    android:text="PETICIONES POR TIPO"
                     android:textAppearance="?attr/textAppearanceLabelSmall"
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:layout_marginBottom="12dp" />
@@ -191,7 +191,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Direct stream"
+                        android:text="Stream directo"
                         android:textAppearance="?attr/textAppearanceBodyMedium" />
 
                     <TextView
@@ -301,7 +301,7 @@
             android:id="@+id/tvNotRunning"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Proxy is not running — start it on the Status tab."
+            android:text="El proxy no está activo — inícialo en la pestaña Inicio."
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="?attr/colorOnSurfaceVariant"
             android:gravity="center"
