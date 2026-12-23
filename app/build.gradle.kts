@@ -110,7 +110,7 @@ dependencies {
     implementation(libs.preference.ktx)
 
     // Start.io ads only in the mobile APK (Rewarded Video on Activate click).
-    "mobileImplementation"("com.startapp:inapp-sdk:5.+")
+    "mobileImplementation"("com.startapp:inapp-sdk:5.2.0")
 
     // Leanback is needed only by the tv flavor's BrowseSupportFragment +
     // GuidedStepSupportFragment — pulling it via tvImplementation keeps it
