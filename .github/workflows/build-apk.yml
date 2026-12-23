@@ -58,12 +58,33 @@ jobs:
             echo "  $abi: $(du -h "$dest/libmediaflow-proxy.so" | cut -f1)"
           done
 
+      - name: Bundle Mozilla CA certificates for cloudflared TLS
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets
+          curl -fsSL https://curl.se/ca/cacert.pem -o app/src/main/assets/cacert.pem
+          test "$(wc -c < app/src/main/assets/cacert.pem)" -gt 50000
+          echo "cacert.pem: $(du -h app/src/main/assets/cacert.pem | cut -f1)"
+
+      - name: Cache cloudflared Android binaries
+        id: cf-cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            app/src/main/jniLibs/arm64-v8a/libcloudflared.so
+            app/src/main/jniLibs/armeabi-v7a/libcloudflared.so
+            app/src/main/jniLibs/x86_64/libcloudflared.so
+            app/src/main/jniLibs/x86/libcloudflared.so
+          key: cloudflared-android-dns-v1
+
       - name: Set up Go (for cloudflared Android build)
+        if: steps.cf-cache.outputs.cache-hit != 'true'
         uses: actions/setup-go@v5
         with:
           go-version: "1.24"
 
       - name: Build cloudflared binaries with Android DNS fix
+        if: steps.cf-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           git clone --depth 1 https://github.com/cloudflare/cloudflared.git _cloudflared_src
@@ -164,13 +185,13 @@ jobs:
           cp app/build/outputs/apk/mobile/release/app-mobile-universal-release.apk dist/mediaflow-local-universal.apk
           ls -lh dist/
 
-          TAG="v1.1.3-es"
+          TAG="v1.1.4-es"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/*.apk --clobber
           else
             gh release create "$TAG" dist/*.apk \
-              --title "MediaFlow Local v1.1.3 (Español)" \
-              --notes "Primera versión con firma fija (las futuras actualizaciones se instalan encima sin desinstalar). Muestra solo la URL fija completa, texto simplificado, evita doble arranque y registra la salida real del túnel."
+              --title "MediaFlow Local v1.1.4 (Español)" \
+              --notes "Corrige el error TLS (x509 unknown authority) de cloudflared en Android empaquetando certificados CA (SSL_CERT_FILE), evita el doble arranque y acelera builds futuros con caché."
           fi
           # Keep only the latest release visible
           for old in $(gh release list --json tagName -q '.[].tagName'); do

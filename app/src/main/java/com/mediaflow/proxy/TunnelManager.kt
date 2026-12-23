@@ -91,6 +91,7 @@ class TunnelManager(
 
         onLog("tunnel: Iniciando túnel público Cloudflare para http://127.0.0.1:$port …")
         try {
+            val certFile = ensureCaBundle()
             val pb = ProcessBuilder(
                 binary.absolutePath,
                 "tunnel",
@@ -101,6 +102,19 @@ class TunnelManager(
             pb.redirectErrorStream(true)
             pb.environment()["HOME"] = context.filesDir.absolutePath
             pb.environment()["TMPDIR"] = context.cacheDir.absolutePath
+            if (certFile != null) {
+                pb.environment()["SSL_CERT_FILE"] = certFile.absolutePath
+                onLog("tunnel: Usando certificados CA: ${certFile.name}")
+            } else {
+                val apex = File("/apex/com.android.conscrypt/cacerts")
+                val sys = File("/system/etc/security/cacerts")
+                val dir = when {
+                    apex.isDirectory -> apex
+                    sys.isDirectory -> sys
+                    else -> null
+                }
+                if (dir != null) pb.environment()["SSL_CERT_DIR"] = dir.absolutePath
+            }
 
             val proc = pb.start()
             process = proc
@@ -155,6 +169,21 @@ class TunnelManager(
             onLog("tunnel: error al iniciar (${t.message})")
             process = null
             _tunnelUrl.value = null
+        }
+    }
+
+    private fun ensureCaBundle(): File? {
+        return try {
+            val out = File(context.filesDir, "cacert.pem")
+            if (!out.exists() || out.length() < 10_000L) {
+                context.assets.open("cacert.pem").use { input ->
+                    out.outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+            if (out.exists() && out.length() >= 10_000L) out else null
+        } catch (t: Throwable) {
+            onLog("tunnel: no se pudo cargar cacert.pem (${t.message})")
+            null
         }
     }
 

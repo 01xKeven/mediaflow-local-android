@@ -40,6 +40,9 @@ class ProxyService : Service() {
     lateinit var tunnelManager: TunnelManager
         private set
 
+    @Volatile
+    private var isStarting = false
+
     private lateinit var voeHelper: VoeHelperServer
     private lateinit var configRepo: ConfigRepository
 
@@ -86,24 +89,7 @@ class ProxyService : Service() {
         }
 
         startForeground(NOTIFICATION_ID, buildNotification("Iniciando MediaFlow…", false))
-
-        scope.launch {
-            try {
-                val cfg = configRepo.config.first()
-                if (!proxyManager.isRunning) {
-                    val ok = proxyManager.start(cfg)
-                    if (ok) {
-                        voeHelper.start(cfg.port, cfg.apiPassword)
-                        tunnelManager.start(cfg.port)
-                    }
-                    updateNotification(runningText(cfg.port, ok, tunnelManager.tunnelUrl), ok)
-                }
-            } catch (t: Throwable) {
-                Log.e(TAG, "Failed to start proxy: ${t.message}", t)
-                updateNotification("Error al iniciar: ${t.message}", false)
-            }
-        }
-
+        startProxy()
         return START_STICKY
     }
 
@@ -141,10 +127,12 @@ class ProxyService : Service() {
     }
 
     fun startProxy() {
+        if (proxyManager.isRunning || isStarting) return
+        isStarting = true
         scope.launch {
             try {
-                if (proxyManager.isRunning) return@launch
                 val cfg = configRepo.config.first()
+                if (proxyManager.isRunning) return@launch
                 val ok = proxyManager.start(cfg)
                 if (ok) {
                     voeHelper.start(cfg.port, cfg.apiPassword)
@@ -154,6 +142,8 @@ class ProxyService : Service() {
             } catch (t: Throwable) {
                 Log.e(TAG, "Failed to start proxy: ${t.message}", t)
                 updateNotification("Error al iniciar: ${t.message}", false)
+            } finally {
+                isStarting = false
             }
         }
     }
