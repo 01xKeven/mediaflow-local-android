@@ -6,16 +6,26 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.SecureRandom
 import java.util.regex.Pattern
 
 private const val TAG = "TunnelManager"
+private const val PREFS_NAME = "mediaflow_tunnel_prefs"
+private const val KEY_TUNNEL_ID = "tunnel_id"
+private const val KEY_TUNNEL_SECRET = "tunnel_secret"
+private const val WORKER_BASE = "https://mb-addon-test.worker-vidhide.workers.dev"
 private val TRY_CF_PATTERN = Pattern.compile("https://[a-z0-9-]+\\.trycloudflare\\.com", Pattern.CASE_INSENSITIVE)
 
 class TunnelManager(
@@ -24,6 +34,31 @@ class TunnelManager(
     private val onUrlReady: ((String) -> Unit)? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    val tunnelId: String
+    private val tunnelSecret: String
+    val aliasUrl: String
+
+    init {
+        var id = prefs.getString(KEY_TUNNEL_ID, null)
+        var sec = prefs.getString(KEY_TUNNEL_SECRET, null)
+        if (id.isNullOrBlank() || sec.isNullOrBlank()) {
+            val rnd = SecureRandom()
+            val alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
+            id = buildString { repeat(10) { append(alphabet[rnd.nextInt(alphabet.length)]) } }
+            val bytes = ByteArray(16)
+            rnd.nextBytes(bytes)
+            sec = bytes.joinToString("") { "%02x".format(it) }
+            prefs.edit()
+                .putString(KEY_TUNNEL_ID, id)
+                .putString(KEY_TUNNEL_SECRET, sec)
+                .apply()
+        }
+        tunnelId = id
+        tunnelSecret = sec
+        aliasUrl = "$WORKER_BASE/t/$tunnelId"
+    }
 
     @Volatile
     private var process: Process? = null
@@ -83,8 +118,9 @@ class TunnelManager(
                                 val found = m.group(0)
                                 if (found != null && _tunnelUrl.value != found) {
                                     _tunnelUrl.value = found
-                                    onLog("tunnel: URL pública lista: $found")
-                                    onUrlReady?.invoke(found)
+                                    onLog("tunnel: URL temporal lista: $found")
+                                    syncAlias(found)
+                                    onUrlReady?.invoke(aliasUrl)
                                 }
                             } else if (
                                 clean.contains("ERR", ignoreCase = true) ||
@@ -113,6 +149,39 @@ class TunnelManager(
             onLog("tunnel: error al iniciar (${t.message})")
             process = null
             _tunnelUrl.value = null
+        }
+    }
+
+    private fun syncAlias(liveUrl: String) {
+        scope.launch {
+            val payload = JSONObject()
+                .put("id", tunnelId)
+                .put("secret", tunnelSecret)
+                .put("url", liveUrl)
+                .toString()
+
+            for (attempt in 1..3) {
+                try {
+                    val conn = URL("$WORKER_BASE/_mb/tunnel").openConnection() as HttpURLConnection
+                    conn.requestMethod = "POST"
+                    conn.connectTimeout = 10_000
+                    conn.readTimeout = 10_000
+                    conn.doOutput = true
+                    conn.setRequestProperty("Content-Type", "application/json")
+                    OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload) }
+                    val code = conn.responseCode
+                    conn.disconnect()
+                    if (code in 200..299) {
+                        onLog("tunnel: URL fija sincronizada: $aliasUrl")
+                        return@launch
+                    } else {
+                        onLog("tunnel: aviso sync HTTP $code (intento $attempt/3)")
+                    }
+                } catch (t: Throwable) {
+                    onLog("tunnel: error sync (${t.message}) intento $attempt/3")
+                }
+                delay(2000L * attempt)
+            }
         }
     }
 

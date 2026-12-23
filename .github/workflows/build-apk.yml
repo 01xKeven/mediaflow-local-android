@@ -164,13 +164,13 @@ jobs:
           cp app/build/outputs/apk/mobile/release/app-mobile-universal-release.apk dist/mediaflow-local-universal.apk
           ls -lh dist/
 
-          TAG="v1.1.0-es"
+          TAG="v1.1.1-es"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/*.apk --clobber
           else
             gh release create "$TAG" dist/*.apk \
-              --title "MediaFlow Local v1.1.0 (Español)" \
-              --notes "Incluye túnel público Cloudflare automático (funciona con Voe, Byse y todos los servidores, dentro y fuera de casa), quita la notificación al detener MediaFlow y actualiza automáticamente."
+              --title "MediaFlow Local v1.1.1 (Español)" \
+              --notes "URL fija que nunca cambia (no tienes que reinstalar Stremio aunque cambie el túnel), túnel público Cloudflare automático para Voe/Byse/todos los servidores, quita la notificación al detener y actualiza automáticamente."
           fi
           # Keep only the latest release visible
           for old in $(gh release list --json tagName -q '.[].tagName'); do

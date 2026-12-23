@@ -84,11 +84,12 @@ class StatusFragment : Fragment() {
                         "Pulsa el botón para activar MediaFlow con túnel público."
                     }
 
+                    val fixedUrl = (activity as? MainActivity)?.proxyService?.tunnelManager?.aliasUrl
                     binding.cardConnection.visibility = if (running) View.VISIBLE else View.GONE
-                    binding.tvTunnelUrl.text = tunnelUrl ?: "Generando túnel público…"
-                    binding.btnCopyTunnel.isEnabled = !tunnelUrl.isNullOrBlank()
+                    binding.tvTunnelUrl.text = fixedUrl ?: (tunnelUrl ?: "Generando túnel público…")
+                    binding.btnCopyTunnel.isEnabled = !fixedUrl.isNullOrBlank()
                     binding.btnCopyTunnel.setOnClickListener {
-                        if (!tunnelUrl.isNullOrBlank()) copyText("URL pública de MediaFlow", tunnelUrl)
+                        if (!fixedUrl.isNullOrBlank()) copyText("URL fija de MediaFlow", fixedUrl)
                     }
 
                     binding.tvProxyUrl.text = lanUrl
@@ -108,7 +109,7 @@ class StatusFragment : Fragment() {
 
                     if (running && tunnelUrl != null && showActivatedDialogOnNextRunning) {
                         showActivatedDialogOnNextRunning = false
-                        showActivatedDialog(tunnelUrl, lanUrl, password)
+                        showActivatedDialog(fixedUrl ?: tunnelUrl, lanUrl, password)
                     }
                 }
             }
