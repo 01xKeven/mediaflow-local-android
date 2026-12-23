@@ -1,6 +1,10 @@
 # MediaFlow Local (Android)
 
-Aplicación Android en español de **1 solo botón** para ejecutar [MediaFlow Proxy Light](https://github.com/mhdzumair/mediaflow-proxy-light) localmente en tu red Wi-Fi de casa — **sin Docker, sin Termux y sin PC**.
+[![Descargas totales](https://img.shields.io/github/downloads/01xKeven/mediaflow-local-android/total?style=for-the-badge&color=6d28d9&label=Descargas%20totales)](https://github.com/01xKeven/mediaflow-local-android/releases/latest)
+[![Descargas última versión](https://img.shields.io/github/downloads/01xKeven/mediaflow-local-android/latest/total?style=for-the-badge&color=2563eb&label=Última%20versión)](https://github.com/01xKeven/mediaflow-local-android/releases/latest)
+[![Versión](https://img.shields.io/github/v/release/01xKeven/mediaflow-local-android?style=for-the-badge&color=16a34a&label=Versión)](https://github.com/01xKeven/mediaflow-local-android/releases/latest)
+
+Aplicación Android en español de **1 solo botón** para ejecutar [MediaFlow Proxy Light](https://github.com/mhdzumair/mediaflow-proxy-light) con túnel público Cloudflare automático y URL fija — **sin Docker, sin Termux y sin PC**.
 
 El código fuente es **100% público** y los APKs se compilan automáticamente mediante **GitHub Actions** a partir de los binarios oficiales de `mhdzumair/mediaflow-proxy-light`.
 
