@@ -61,7 +61,6 @@ class StatusFragment : Fragment() {
                 combine(vm.isRunning, vm.config, vm.tunnelUrl) { running, cfg, tunnelUrl ->
                     Triple(running, cfg, tunnelUrl)
                 }.collect { (running, cfg, tunnelUrl) ->
-                    val lanUrl = NetworkUtils.buildAccessUrl(cfg.port)
                     val password = cfg.apiPassword.ifEmpty { "mediaflow" }
 
                     binding.btnToggle.text = if (running) "Detener MediaFlow" else "Activar MediaFlow"
@@ -92,7 +91,6 @@ class StatusFragment : Fragment() {
                         if (!fixedUrl.isNullOrBlank()) copyText("URL fija de MediaFlow", fixedUrl)
                     }
 
-                    binding.tvProxyUrl.text = lanUrl
                     binding.tvProxyPassword.text = password
 
                     binding.btnOpenBrowser.isEnabled = running
@@ -100,16 +98,13 @@ class StatusFragment : Fragment() {
                         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:${cfg.port}")))
                     }
 
-                    binding.btnCopyUrl.setOnClickListener {
-                        copyText("URL local de MediaFlow", lanUrl)
-                    }
                     binding.btnCopyPassword.setOnClickListener {
                         copyText("Contraseña de MediaFlow", password)
                     }
 
                     if (running && tunnelUrl != null && showActivatedDialogOnNextRunning) {
                         showActivatedDialogOnNextRunning = false
-                        showActivatedDialog(fixedUrl ?: tunnelUrl, lanUrl, password)
+                        showActivatedDialog(fixedUrl ?: tunnelUrl, password)
                     }
                 }
             }
@@ -205,17 +200,16 @@ class StatusFragment : Fragment() {
             .show()
     }
 
-    private fun showActivatedDialog(tunnelUrl: String, lanUrl: String, password: String) {
+    private fun showActivatedDialog(tunnelUrl: String, password: String) {
         if (!isAdded) return
         MaterialAlertDialogBuilder(requireContext())
             .setTitle("¡MediaFlow está activo!")
             .setMessage(
-                "Mantén este teléfono encendido y conectado a internet.\n\n" +
-                    "URL pública (Voe, Byse y todos los servidores):\n$tunnelUrl\n\n" +
-                    "URL local (solo Wi-Fi):\n$lanUrl\n\n" +
+                "Mantén el celular conectado a internet para que funcione en tu celular, TV o PC.\n\n" +
+                    "URL fija para Stremio (nunca cambia):\n$tunnelUrl\n\n" +
                     "Contraseña:\n$password"
             )
-            .setPositiveButton("Copiar URL") { _, _ -> copyText("URL pública de MediaFlow", tunnelUrl) }
+            .setPositiveButton("Copiar URL") { _, _ -> copyText("URL fija de MediaFlow", tunnelUrl) }
             .setNeutralButton("Copiar clave") { _, _ -> copyText("Contraseña de MediaFlow", password) }
             .setNegativeButton("Cerrar", null)
             .show()

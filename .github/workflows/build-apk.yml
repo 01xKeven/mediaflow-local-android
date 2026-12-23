@@ -164,13 +164,13 @@ jobs:
           cp app/build/outputs/apk/mobile/release/app-mobile-universal-release.apk dist/mediaflow-local-universal.apk
           ls -lh dist/
 
-          TAG="v1.1.2-es"
+          TAG="v1.1.3-es"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/*.apk --clobber
           else
             gh release create "$TAG" dist/*.apk \
-              --title "MediaFlow Local v1.1.2 (Español)" \
-              --notes "Corrige detección de URL trycloudflare.com (ignora api.trycloudflare.com) y muestra logs reales del túnel."
+              --title "MediaFlow Local v1.1.3 (Español)" \
+              --notes "Primera versión con firma fija (las futuras actualizaciones se instalan encima sin desinstalar). Muestra solo la URL fija completa, texto simplificado, evita doble arranque y registra la salida real del túnel."
           fi
           # Keep only the latest release visible
           for old in $(gh release list --json tagName -q '.[].tagName'); do

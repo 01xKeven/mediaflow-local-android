@@ -143,6 +143,7 @@ class ProxyService : Service() {
     fun startProxy() {
         scope.launch {
             try {
+                if (proxyManager.isRunning) return@launch
                 val cfg = configRepo.config.first()
                 val ok = proxyManager.start(cfg)
                 if (ok) {
@@ -160,7 +161,7 @@ class ProxyService : Service() {
     private fun runningText(port: Int, ok: Boolean, tunnelUrl: String? = null): String {
         if (!ok) return "No se pudo iniciar. Toca para ver."
         val target = tunnelUrl ?: NetworkUtils.buildAccessUrl(port)
-        return "Mantén el teléfono encendido y conectado a internet · $target"
+        return "Mantén el celular conectado a internet para que funcione en tu celular, TV o PC · $target"
     }
 
     private fun removeNotification() {

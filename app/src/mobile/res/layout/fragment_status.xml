@@ -142,7 +142,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Mantén este teléfono encendido y conectado a internet (Wi-Fi) para que funcione en tu celular, TV o PC."
+                        android:text="Mantén el celular conectado a internet para que funcione en tu celular, TV o PC."
                         android:textAppearance="?attr/textAppearanceBodySmall"
                         android:textStyle="bold"
                         android:textColor="#E65100"
@@ -168,8 +168,8 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:fontFamily="monospace"
-                            android:textSize="12sp"
-                            android:maxLines="2"
+                            android:textSize="11sp"
+                            android:maxLines="3"
                             android:textStyle="bold"
                             android:textColor="#2E7D32"
                             android:textIsSelectable="true"
@@ -181,44 +181,6 @@
                             android:layout_height="wrap_content"
                             android:text="Copiar"
                             android:enabled="false"
-                            style="@style/Widget.Material3.Button.TextButton" />
-
-                    </LinearLayout>
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:text="URL local (solo tu Wi-Fi)"
-                        android:textAppearance="?attr/textAppearanceLabelMedium"
-                        android:textColor="?attr/colorOnSurfaceVariant" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:layout_marginTop="4dp">
-
-                        <TextView
-                            android:id="@+id/tv_proxy_url"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:fontFamily="monospace"
-                            android:textSize="13sp"
-                            android:maxLines="1"
-                            android:singleLine="true"
-                            android:ellipsize="none"
-                            android:textStyle="bold"
-                            android:textIsSelectable="true"
-                            android:text="http://127.0.0.1:8888" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btn_copy_url"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Copiar"
                             style="@style/Widget.Material3.Button.TextButton" />
 
                     </LinearLayout>
