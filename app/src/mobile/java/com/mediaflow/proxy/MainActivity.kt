@@ -53,11 +53,13 @@ class MainActivity : AppCompatActivity() {
             proxyService = svc
             // Sync immediately with the real running state when reopening the app
             vm.setRunning(svc.proxyManager.isRunning)
+            vm.setTunnelUrl(svc.tunnelManager.tunnelUrl)
 
             logCollectJob?.cancel()
             logCollectJob = lifecycleScope.launch {
                 launch { svc.proxyManager.logs.collect { line -> vm.appendLog(line) } }
                 launch { svc.proxyManager.isRunningFlow.collect { running -> vm.setRunning(running) } }
+                launch { svc.tunnelManager.tunnelUrlFlow.collect { url -> vm.setTunnelUrl(url) } }
             }
         }
 
@@ -66,6 +68,7 @@ class MainActivity : AppCompatActivity() {
             logCollectJob?.cancel()
             logCollectJob = null
             vm.setRunning(false)
+            vm.setTunnelUrl(null)
         }
     }
 

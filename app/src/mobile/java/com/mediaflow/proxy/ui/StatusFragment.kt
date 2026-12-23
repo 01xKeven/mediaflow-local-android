@@ -58,7 +58,9 @@ class StatusFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(vm.isRunning, vm.config) { running, cfg -> running to cfg }.collect { (running, cfg) ->
+                combine(vm.isRunning, vm.config, vm.tunnelUrl) { running, cfg, tunnelUrl ->
+                    Triple(running, cfg, tunnelUrl)
+                }.collect { (running, cfg, tunnelUrl) ->
                     val lanUrl = NetworkUtils.buildAccessUrl(cfg.port)
                     val password = cfg.apiPassword.ifEmpty { "mediaflow" }
 
@@ -67,14 +69,28 @@ class StatusFragment : Fragment() {
                         if (running) Color.parseColor("#4CAF50") else Color.parseColor("#F44336")
                     )
 
-                    binding.tvStatus.text = if (running) "Activo en tu red Wi-Fi" else "Detenido"
-                    binding.tvSubtitle.text = if (running) {
-                        "Listo para usar en tu celular, TV o PC conectados al mismo Wi-Fi."
+                    binding.tvStatus.text = if (running) {
+                        if (tunnelUrl != null) "Activo con túnel público" else "Activo (conectando túnel…)"
                     } else {
-                        "Pulsa el botón para activar MediaFlow en toda tu red Wi-Fi de casa."
+                        "Detenido"
+                    }
+                    binding.tvSubtitle.text = if (running) {
+                        if (tunnelUrl != null) {
+                            "Funciona con Voe, Byse y todos los servidores, dentro y fuera de casa."
+                        } else {
+                            "Preparando URL pública de Cloudflare para que funcionen todos los servidores…"
+                        }
+                    } else {
+                        "Pulsa el botón para activar MediaFlow con túnel público."
                     }
 
                     binding.cardConnection.visibility = if (running) View.VISIBLE else View.GONE
+                    binding.tvTunnelUrl.text = tunnelUrl ?: "Generando túnel público…"
+                    binding.btnCopyTunnel.isEnabled = !tunnelUrl.isNullOrBlank()
+                    binding.btnCopyTunnel.setOnClickListener {
+                        if (!tunnelUrl.isNullOrBlank()) copyText("URL pública de MediaFlow", tunnelUrl)
+                    }
+
                     binding.tvProxyUrl.text = lanUrl
                     binding.tvProxyPassword.text = password
 
@@ -84,15 +100,15 @@ class StatusFragment : Fragment() {
                     }
 
                     binding.btnCopyUrl.setOnClickListener {
-                        copyText("URL de MediaFlow", lanUrl)
+                        copyText("URL local de MediaFlow", lanUrl)
                     }
                     binding.btnCopyPassword.setOnClickListener {
                         copyText("Contraseña de MediaFlow", password)
                     }
 
-                    if (running && showActivatedDialogOnNextRunning) {
+                    if (running && tunnelUrl != null && showActivatedDialogOnNextRunning) {
                         showActivatedDialogOnNextRunning = false
-                        showActivatedDialog(lanUrl, password)
+                        showActivatedDialog(tunnelUrl, lanUrl, password)
                     }
                 }
             }
@@ -188,16 +204,17 @@ class StatusFragment : Fragment() {
             .show()
     }
 
-    private fun showActivatedDialog(lanUrl: String, password: String) {
+    private fun showActivatedDialog(tunnelUrl: String, lanUrl: String, password: String) {
         if (!isAdded) return
         MaterialAlertDialogBuilder(requireContext())
             .setTitle("¡MediaFlow está activo!")
             .setMessage(
-                "Mantén este teléfono encendido y conectado a tu Wi-Fi.\n\n" +
-                    "URL (toda tu red de casa):\n$lanUrl\n\n" +
+                "Mantén este teléfono encendido y conectado a internet.\n\n" +
+                    "URL pública (Voe, Byse y todos los servidores):\n$tunnelUrl\n\n" +
+                    "URL local (solo Wi-Fi):\n$lanUrl\n\n" +
                     "Contraseña:\n$password"
             )
-            .setPositiveButton("Copiar URL") { _, _ -> copyText("URL de MediaFlow", lanUrl) }
+            .setPositiveButton("Copiar URL") { _, _ -> copyText("URL pública de MediaFlow", tunnelUrl) }
             .setNeutralButton("Copiar clave") { _, _ -> copyText("Contraseña de MediaFlow", password) }
             .setNegativeButton("Cerrar", null)
             .show()

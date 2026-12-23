@@ -37,12 +37,27 @@ class ProxyService : Service() {
     lateinit var proxyManager: ProxyManager
         private set
 
+    lateinit var tunnelManager: TunnelManager
+        private set
+
     private lateinit var voeHelper: VoeHelperServer
     private lateinit var configRepo: ConfigRepository
 
     override fun onCreate() {
         super.onCreate()
         proxyManager = ProxyManager(applicationContext)
+        tunnelManager = TunnelManager(
+            context = applicationContext,
+            onLog = { line -> proxyManager.emitLog(line) },
+            onUrlReady = { url ->
+                scope.launch {
+                    if (proxyManager.isRunning) {
+                        val cfg = configRepo.config.first()
+                        updateNotification(runningText(cfg.port, true, url), true)
+                    }
+                }
+            }
+        )
         voeHelper = VoeHelperServer { line -> proxyManager.emitLog(line) }
         configRepo = ConfigRepository(applicationContext)
         createNotificationChannel()
@@ -60,10 +75,10 @@ class ProxyService : Service() {
                 return START_STICKY
             }
             ACTION_QUIT -> {
+                try { tunnelManager.stop() } catch (_: Exception) {}
+                try { voeHelper.stop() } catch (_: Exception) {}
                 try { proxyManager.stop() } catch (_: Exception) {}
-                @Suppress("DEPRECATION")
-                stopForeground(true)
-                getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+                removeNotification()
                 stopSelf()
                 sendBroadcast(Intent(ACTION_QUIT_APP).setPackage(packageName))
                 return START_NOT_STICKY
@@ -77,8 +92,11 @@ class ProxyService : Service() {
                 val cfg = configRepo.config.first()
                 if (!proxyManager.isRunning) {
                     val ok = proxyManager.start(cfg)
-                    if (ok) voeHelper.start(cfg.port, cfg.apiPassword)
-                    updateNotification(runningText(cfg.port, ok), ok)
+                    if (ok) {
+                        voeHelper.start(cfg.port, cfg.apiPassword)
+                        tunnelManager.start(cfg.port)
+                    }
+                    updateNotification(runningText(cfg.port, ok, tunnelManager.tunnelUrl), ok)
                 }
             } catch (t: Throwable) {
                 Log.e(TAG, "Failed to start proxy: ${t.message}", t)
@@ -95,7 +113,7 @@ class ProxyService : Service() {
         if (proxyManager.isRunning) {
             scope.launch {
                 val cfg = configRepo.config.first()
-                updateNotification(runningText(cfg.port, true), true)
+                updateNotification(runningText(cfg.port, true, tunnelManager.tunnelUrl), true)
             }
         }
     }
@@ -103,6 +121,7 @@ class ProxyService : Service() {
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onDestroy() {
+        try { tunnelManager.stop() } catch (_: Exception) {}
         try { voeHelper.stop() } catch (_: Exception) {}
         try { proxyManager.stop() } catch (_: Exception) {}
         scope.cancel()
@@ -111,9 +130,11 @@ class ProxyService : Service() {
 
     fun stopProxy() {
         try {
+            tunnelManager.stop()
             voeHelper.stop()
             proxyManager.stop()
-            updateNotification("Detenido — toca para abrir y activar", false)
+            removeNotification()
+            stopSelf()
         } catch (t: Throwable) {
             Log.e(TAG, "Error stopping proxy: ${t.message}", t)
         }
@@ -124,8 +145,11 @@ class ProxyService : Service() {
             try {
                 val cfg = configRepo.config.first()
                 val ok = proxyManager.start(cfg)
-                if (ok) voeHelper.start(cfg.port, cfg.apiPassword)
-                updateNotification(runningText(cfg.port, ok), ok)
+                if (ok) {
+                    voeHelper.start(cfg.port, cfg.apiPassword)
+                    tunnelManager.start(cfg.port)
+                }
+                updateNotification(runningText(cfg.port, ok, tunnelManager.tunnelUrl), ok)
             } catch (t: Throwable) {
                 Log.e(TAG, "Failed to start proxy: ${t.message}", t)
                 updateNotification("Error al iniciar: ${t.message}", false)
@@ -133,10 +157,22 @@ class ProxyService : Service() {
         }
     }
 
-    private fun runningText(port: Int, ok: Boolean): String {
+    private fun runningText(port: Int, ok: Boolean, tunnelUrl: String? = null): String {
         if (!ok) return "No se pudo iniciar. Toca para ver."
-        val url = NetworkUtils.buildAccessUrl(port)
-        return "Mantén el teléfono encendido y conectado a internet · $url"
+        val target = tunnelUrl ?: NetworkUtils.buildAccessUrl(port)
+        return "Mantén el teléfono encendido y conectado a internet · $target"
+    }
+
+    private fun removeNotification() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+            getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+        } catch (_: Exception) {}
     }
 
     // -------------------------------------------------------------------------

@@ -58,6 +58,61 @@ jobs:
             echo "  $abi: $(du -h "$dest/libmediaflow-proxy.so" | cut -f1)"
           done
 
+      - name: Set up Go (for cloudflared Android build)
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Build cloudflared binaries with Android DNS fix
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/cloudflare/cloudflared.git _cloudflared_src
+          cat > _cloudflared_src/cmd/cloudflared/android_dns.go <<'EOF'
+          package main
+
+          import (
+          	"context"
+          	"net"
+          	"time"
+          )
+
+          func init() {
+          	servers := []string{"1.1.1.1:53", "8.8.8.8:53", "1.0.0.1:53"}
+          	net.DefaultResolver = &net.Resolver{
+          		PreferGo: true,
+          		Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
+          			d := net.Dialer{Timeout: 5 * time.Second}
+          			var lastErr error
+          			for _, srv := range servers {
+          				conn, err := d.DialContext(ctx, "udp", srv)
+          				if err == nil {
+          					return conn, nil
+          				}
+          				lastErr = err
+          			}
+          			return nil, lastErr
+          		},
+          	}
+          }
+          EOF
+          cd _cloudflared_src
+          build_cf() {
+            local abi="$1" goarch="$2" goarm="${3:-}"
+            local dest="../app/src/main/jniLibs/${abi}"
+            mkdir -p "$dest"
+            if [ -n "$goarm" ]; then
+              CGO_ENABLED=0 GOOS=linux GOARCH="$goarch" GOARM="$goarm" go build -trimpath -ldflags="-s -w" -o "$dest/libcloudflared.so" ./cmd/cloudflared
+            else
+              CGO_ENABLED=0 GOOS=linux GOARCH="$goarch" go build -trimpath -ldflags="-s -w" -o "$dest/libcloudflared.so" ./cmd/cloudflared
+            fi
+            echo "  cloudflared $abi: $(du -h "$dest/libcloudflared.so" | cut -f1)"
+          }
+          build_cf arm64-v8a arm64
+          build_cf armeabi-v7a arm 7
+          build_cf x86_64 amd64
+          build_cf x86 386
+          cd ..
+
       - name: Prepare signing keystore
         env:
           SIGNING_KEY_STORE_BASE64: ${{ secrets.SIGNING_KEY_STORE_BASE64 }}
@@ -109,14 +164,20 @@ jobs:
           cp app/build/outputs/apk/mobile/release/app-mobile-universal-release.apk dist/mediaflow-local-universal.apk
           ls -lh dist/
 
-          TAG="v1.0.0-es"
+          TAG="v1.1.0-es"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/*.apk --clobber
           else
             gh release create "$TAG" dist/*.apk \
-              --title "MediaFlow Local v1.0.0 (Español)" \
-              --notes "APK de 1 solo botón en español para correr MediaFlow Proxy Light localmente en tu red Wi-Fi de casa. Recomendado: mediaflow-local-arm64-v8a.apk (o universal si no sabes tu arquitectura)."
+              --title "MediaFlow Local v1.1.0 (Español)" \
+              --notes "Incluye túnel público Cloudflare automático (funciona con Voe, Byse y todos los servidores, dentro y fuera de casa), quita la notificación al detener MediaFlow y actualiza automáticamente."
           fi
+          # Keep only the latest release visible
+          for old in $(gh release list --json tagName -q '.[].tagName'); do
+            if [ "$old" != "$TAG" ]; then
+              gh release delete "$old" --yes || true
+            fi
+          done
 
       - name: Upload APKs as artifact
         uses: actions/upload-artifact@v5
