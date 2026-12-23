@@ -152,12 +152,16 @@ class StatusFragment : Fragment() {
     }
 
     private fun startProxyNow(svc: ProxyService?) {
-        if (svc != null) {
-            svc.startProxy()
+        // Always promote ProxyService to a started foreground service so Android
+        // keeps it alive after the user swipes the app away from Recent Apps.
+        val intent = Intent(requireContext(), ProxyService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            requireContext().startForegroundService(intent)
         } else {
-            requireContext().startForegroundService(
-                Intent(requireContext(), ProxyService::class.java)
-            )
+            requireContext().startService(intent)
+        }
+        if (svc != null && !svc.proxyManager.isRunning) {
+            svc.startProxy()
         }
     }
 

@@ -51,6 +51,8 @@ class MainActivity : AppCompatActivity() {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             val svc = (binder as ProxyService.LocalBinder).service
             proxyService = svc
+            // Sync immediately with the real running state when reopening the app
+            vm.setRunning(svc.proxyManager.isRunning)
 
             logCollectJob?.cancel()
             logCollectJob = lifecycleScope.launch {
@@ -116,28 +118,73 @@ class MainActivity : AppCompatActivity() {
 
         if (savedInstanceState == null) {
             binding.bottomNav.selectedItemId = R.id.nav_status
+            checkForUpdatesOnOpen()
         }
-
-        // Keep the custom Spanish build without prompting to overwrite with upstream English APK.
     }
 
-    private fun checkForUpdatesSilent() {
+    private var downloadJob: Job? = null
+
+    private fun checkForUpdatesOnOpen() {
         lifecycleScope.launch {
-            val info = UpdateChecker.check(this@MainActivity, force = false) ?: return@launch
-            if (!isFinishing) showUpdateDialog(info)
+            val info = UpdateChecker.check(this@MainActivity, force = true) ?: return@launch
+            if (!isFinishing && !isDestroyed) showUpdateDialog(info)
         }
     }
 
     internal fun showUpdateDialog(info: UpdateChecker.UpdateInfo) {
         MaterialAlertDialogBuilder(this)
-            .setTitle("Update available — ${info.version}")
-            .setMessage("A new version of MediaFlow Proxy is available. Download and install now?")
-            .setPositiveButton("Download") { _, _ ->
-                // Navigate to Config tab so the user sees download progress there
-                binding.bottomNav.selectedItemId = R.id.nav_config
-            }
-            .setNegativeButton("Later", null)
+            .setTitle("Actualización disponible — v${info.version}")
+            .setMessage("Hay una nueva versión de MediaFlow Local disponible. ¿Deseas descargarla e instalarla ahora?")
+            .setPositiveButton("Descargar e instalar") { _, _ -> startUpdateDownload(info.downloadUrl) }
+            .setNegativeButton("Más tarde", null)
             .show()
+    }
+
+    private fun startUpdateDownload(url: String) {
+        if (!UpdateInstaller.canInstall(this)) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Permitir instalación")
+                .setMessage(
+                    "Para instalar actualizaciones, activa \"Instalar apps desconocidas\" para MediaFlow Local " +
+                        "en los ajustes del sistema y vuelve a intentarlo."
+                )
+                .setPositiveButton("Abrir ajustes") { _, _ ->
+                    UpdateInstaller.requestInstallPermission(this)
+                }
+                .setNegativeButton("Cancelar", null)
+                .show()
+            return
+        }
+
+        val progressView = android.widget.TextView(this).apply {
+            setPadding(64, 32, 64, 32)
+            text = "0%"
+            textSize = 16f
+        }
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle("Descargando actualización…")
+            .setView(progressView)
+            .setCancelable(false)
+            .setNegativeButton("Cancelar") { _, _ -> downloadJob?.cancel() }
+            .show()
+
+        downloadJob = lifecycleScope.launch {
+            val file = UpdateInstaller.download(this@MainActivity, url) { pct ->
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    progressView.text = "$pct%"
+                }
+            }
+            dialog.dismiss()
+            if (file != null) {
+                UpdateInstaller.install(this@MainActivity, file)
+            } else {
+                android.widget.Toast.makeText(
+                    this@MainActivity,
+                    "Error al descargar — revisa tu conexión.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        }
     }
 
     override fun onStart() {

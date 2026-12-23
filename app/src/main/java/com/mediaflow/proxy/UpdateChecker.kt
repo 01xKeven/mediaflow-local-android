@@ -11,10 +11,10 @@ import java.net.URL
 object UpdateChecker {
 
     private const val API_URL =
-        "https://api.github.com/repos/mhdzumair/mediaflow-proxy-android/releases/latest"
+        "https://api.github.com/repos/01xKeven/mediaflow-local-android/releases/latest"
     private const val PREF_NAME = "update_checker"
     private const val PREF_LAST_CHECK = "last_check_ms"
-    private const val CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000L
+    private const val CHECK_INTERVAL_MS = 60 * 60 * 1000L
 
     data class UpdateInfo(val version: String, val downloadUrl: String)
 
@@ -43,16 +43,19 @@ object UpdateChecker {
                 conn.disconnect()
 
                 val root = JSONObject(body)
-                val latestTag = root.getString("tag_name").trimStart('v')
-                // VERSION_NAME is "1.0.7" on mobile, "1.0.7-tv" on tv flavor
-                val currentVersion = BuildConfig.VERSION_NAME.removeSuffix("-tv")
+                val latestTag = root.getString("tag_name")
+                    .trimStart('v')
+                    .removeSuffix("-es")
+                // VERSION_NAME is e.g. "1.0.7" on mobile, "1.0.7-tv" on tv flavor
+                val currentVersion = BuildConfig.VERSION_NAME
+                    .removeSuffix("-tv")
+                    .removeSuffix("-es")
 
                 if (!isNewer(latestTag, currentVersion)) return@withContext null
 
-                val flavor = BuildConfig.FLAVOR           // "mobile" or "tv"
                 val abi = resolveAbi()
-                val preferred = "mediaflow-proxy-$flavor-$abi.apk"
-                val fallback  = "mediaflow-proxy-$flavor-universal.apk"
+                val preferred = "mediaflow-local-$abi.apk"
+                val fallback  = "mediaflow-local-universal.apk"
 
                 val assets = root.getJSONArray("assets")
                 var preferredUrl: String? = null

@@ -53,9 +53,9 @@ class ProxyService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_START -> {
-                updateNotification("Iniciando MediaFlow…", false)
+                startForeground(NOTIFICATION_ID, buildNotification("Iniciando MediaFlow…", false))
                 startProxy()
-                return START_NOT_STICKY
+                return START_STICKY
             }
             ACTION_QUIT -> {
                 try { proxyManager.stop() } catch (_: Exception) {}
@@ -83,7 +83,18 @@ class ProxyService : Service() {
             }
         }
 
-        return START_NOT_STICKY
+        return START_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        // Keep the proxy running when the user swipes the app away from Recent Apps.
+        if (proxyManager.isRunning) {
+            scope.launch {
+                val cfg = configRepo.config.first()
+                updateNotification(runningText(cfg.port, true), true)
+            }
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
