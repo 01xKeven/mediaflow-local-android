@@ -37,11 +37,13 @@ class ProxyService : Service() {
     lateinit var proxyManager: ProxyManager
         private set
 
+    private lateinit var voeHelper: VoeHelperServer
     private lateinit var configRepo: ConfigRepository
 
     override fun onCreate() {
         super.onCreate()
         proxyManager = ProxyManager(applicationContext)
+        voeHelper = VoeHelperServer { line -> proxyManager.emitLog(line) }
         configRepo = ConfigRepository(applicationContext)
         createNotificationChannel()
     }
@@ -75,6 +77,7 @@ class ProxyService : Service() {
                 val cfg = configRepo.config.first()
                 if (!proxyManager.isRunning) {
                     val ok = proxyManager.start(cfg)
+                    if (ok) voeHelper.start(cfg.port, cfg.apiPassword)
                     updateNotification(runningText(cfg.port, ok), ok)
                 }
             } catch (t: Throwable) {
@@ -100,6 +103,7 @@ class ProxyService : Service() {
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onDestroy() {
+        try { voeHelper.stop() } catch (_: Exception) {}
         try { proxyManager.stop() } catch (_: Exception) {}
         scope.cancel()
         super.onDestroy()
@@ -107,6 +111,7 @@ class ProxyService : Service() {
 
     fun stopProxy() {
         try {
+            voeHelper.stop()
             proxyManager.stop()
             updateNotification("Detenido — toca para abrir y activar", false)
         } catch (t: Throwable) {
@@ -119,6 +124,7 @@ class ProxyService : Service() {
             try {
                 val cfg = configRepo.config.first()
                 val ok = proxyManager.start(cfg)
+                if (ok) voeHelper.start(cfg.port, cfg.apiPassword)
                 updateNotification(runningText(cfg.port, ok), ok)
             } catch (t: Throwable) {
                 Log.e(TAG, "Failed to start proxy: ${t.message}", t)

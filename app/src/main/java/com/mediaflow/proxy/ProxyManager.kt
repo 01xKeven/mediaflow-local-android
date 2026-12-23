@@ -26,6 +26,10 @@ class ProxyManager(private val context: Context) {
     private val _isRunning = kotlinx.coroutines.flow.MutableStateFlow(false)
     val isRunningFlow: kotlinx.coroutines.flow.StateFlow<Boolean> = _isRunning
 
+    fun emitLog(line: String) {
+        _logs.tryEmit(line)
+    }
+
     val isRunning: Boolean get() = process?.isAlive == true
 
     private val binaryPath: String
