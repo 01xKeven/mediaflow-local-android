@@ -10,6 +10,7 @@ import com.startapp.sdk.adsbase.StartAppAd
 import com.startapp.sdk.adsbase.StartAppSDK
 import com.startapp.sdk.adsbase.adlisteners.AdDisplayListener
 import com.startapp.sdk.adsbase.adlisteners.AdEventListener
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
 object StartIoAds {
@@ -19,29 +20,64 @@ object StartIoAds {
 
     private val initialized = AtomicBoolean(false)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val pendingLogs = CopyOnWriteArrayList<String>()
+
+    @Volatile
+    private var logSink: ((String) -> Unit)? = null
+
     private var preloadedRewarded: StartAppAd? = null
     private var preloadReady = false
     private var preloading = false
 
+    fun setLogSink(sink: ((String) -> Unit)?) {
+        logSink = sink
+        if (sink != null && pendingLogs.isNotEmpty()) {
+            val buffered = pendingLogs.toList()
+            pendingLogs.clear()
+            mainHandler.post {
+                buffered.forEach { sink(it) }
+            }
+        }
+    }
+
+    private fun log(msg: String) {
+        val line = "ads: $msg"
+        Log.d(TAG, line)
+        val sink = logSink
+        if (sink != null) {
+            mainHandler.post { sink(line) }
+        } else {
+            pendingLogs.add(line)
+        }
+    }
+
     fun init(context: Context) {
         if (!initialized.compareAndSet(false, true)) return
+        val appCtx = context.applicationContext
+        log("init start appId=$APP_ID pkg=${appCtx.packageName} sdk=5.2.0 testMode=false")
         try {
             // Only show an ad when the user taps "Activar MediaFlow" — disable
             // automatic return/splash ads so the app never interrupts on open.
-            StartAppSDK.initParams(context.applicationContext, APP_ID)
+            StartAppSDK.initParams(appCtx, APP_ID)
                 .setReturnAdsEnabled(false)
                 .init()
             StartAppAd.disableSplash()
-            preload(context.applicationContext)
+            log("init ok (returnAds=false, splash=disabled)")
+            preload(appCtx)
         } catch (t: Throwable) {
             Log.w(TAG, "Start.io init failed", t)
+            log("init FAIL ${t.javaClass.simpleName}: ${t.message}")
         }
     }
 
     fun preload(context: Context) {
-        if (preloading || preloadReady) return
+        if (preloading || preloadReady) {
+            log("preload skipped (preloading=$preloading, ready=$preloadReady)")
+            return
+        }
         val appCtx = context.applicationContext
         preloading = true
+        log("preload start mode=REWARDED_VIDEO")
         try {
             val ad = StartAppAd(appCtx)
             ad.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, object : AdEventListener {
@@ -49,14 +85,14 @@ object StartIoAds {
                     preloadedRewarded = ad
                     preloadReady = true
                     preloading = false
-                    Log.d(TAG, "Rewarded video preloaded")
+                    log("preload OK mode=REWARDED_VIDEO state=${adObj.state}")
                 }
 
                 override fun onFailedToReceiveAd(adObj: Ad?) {
                     preloadedRewarded = null
                     preloadReady = false
                     preloading = false
-                    Log.d(TAG, "Rewarded preload failed: ${adObj?.errorMessage}")
+                    log("preload FAIL mode=REWARDED_VIDEO err=${adObj?.errorMessage ?: "null"}")
                 }
             })
         } catch (t: Throwable) {
@@ -64,119 +100,136 @@ object StartIoAds {
             preloadReady = false
             preloading = false
             Log.w(TAG, "Rewarded preload threw", t)
+            log("preload THROW ${t.javaClass.simpleName}: ${t.message}")
         }
     }
 
     /**
-     * Shows the longest available Start.io ad (Rewarded Video 15-30s, falling back
-     * to a standard full-screen interstitial if no rewarded video is available).
+     * Shows the longest available Start.io ad (Rewarded Video -> Video -> Fullpage -> Automatic).
      * Always invokes [onComplete] exactly once on the main thread, even if the ad
      * fails to load or times out, so MediaFlow is never blocked from starting.
      */
-    fun showLongestAdThenRun(activity: Activity, onComplete: () -> Unit) {
+    fun showLongestAdThenRun(activity: Activity, onComplete: (adShown: Boolean) -> Unit) {
         val finished = AtomicBoolean(false)
-        val finishOnce = {
+        val displayed = AtomicBoolean(false)
+        val finishOnce = { reason: String ->
             if (finished.compareAndSet(false, true)) {
+                val wasShown = displayed.get()
+                log("done reason=$reason adShown=$wasShown")
                 mainHandler.post {
-                    onComplete()
+                    onComplete(wasShown)
                     preload(activity.applicationContext)
                 }
             }
         }
 
         if (activity.isFinishing || activity.isDestroyed) {
-            finishOnce()
+            finishOnce("activity_finishing")
             return
         }
 
         val readyAd = if (preloadReady) preloadedRewarded else null
+        log("tap Activar (preloadReady=$preloadReady, hasObj=${readyAd != null})")
         if (readyAd != null) {
             preloadedRewarded = null
             preloadReady = false
-            showAdWithListener(readyAd, finishOnce)
+            log("showing preloaded REWARDED_VIDEO")
+            showAdWithListener(readyAd, displayed, finishOnce)
             return
         }
 
-        // Not preloaded yet: load Rewarded Video with a short safety timeout.
+        // Not preloaded yet: try modes sequentially with a safety timeout.
         val timeoutRunnable = Runnable {
-            Log.d(TAG, "Ad load timed out, starting proxy")
-            finishOnce()
+            log("TIMEOUT (${LOAD_TIMEOUT_MS}ms) sin respuesta")
+            finishOnce("timeout")
         }
         mainHandler.postDelayed(timeoutRunnable, LOAD_TIMEOUT_MS)
 
-        try {
-            val rewarded = StartAppAd(activity)
-            rewarded.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, object : AdEventListener {
-                override fun onReceiveAd(ad: Ad) {
-                    if (finished.get()) return
-                    mainHandler.removeCallbacks(timeoutRunnable)
-                    showAdWithListener(rewarded, finishOnce)
-                }
-
-                override fun onFailedToReceiveAd(ad: Ad?) {
-                    if (finished.get()) return
-                    Log.d(TAG, "Rewarded failed (${ad?.errorMessage}), trying interstitial fallback")
-                    tryInterstitialFallback(activity, timeoutRunnable, finished, finishOnce)
-                }
-            })
-        } catch (t: Throwable) {
-            mainHandler.removeCallbacks(timeoutRunnable)
-            Log.w(TAG, "Error loading rewarded video", t)
-            finishOnce()
-        }
+        val modes = listOf(
+            StartAppAd.AdMode.REWARDED_VIDEO,
+            StartAppAd.AdMode.VIDEO,
+            StartAppAd.AdMode.FULLPAGE,
+            StartAppAd.AdMode.AUTOMATIC,
+        )
+        tryModeAt(activity, modes, 0, timeoutRunnable, finished, displayed, finishOnce)
     }
 
-    private fun tryInterstitialFallback(
+    private fun tryModeAt(
         activity: Activity,
+        modes: List<StartAppAd.AdMode>,
+        index: Int,
         timeoutRunnable: Runnable,
         finished: AtomicBoolean,
-        finishOnce: () -> Unit,
+        displayed: AtomicBoolean,
+        finishOnce: (String) -> Unit,
     ) {
+        if (finished.get()) return
+        if (index >= modes.size) {
+            mainHandler.removeCallbacks(timeoutRunnable)
+            log("todos los modos fallaron (sin anuncio)")
+            finishOnce("all_modes_failed")
+            return
+        }
+
+        val mode = modes[index]
+        log("load start mode=$mode (${index + 1}/${modes.size})")
         try {
-            val interstitial = StartAppAd(activity)
-            interstitial.loadAd(StartAppAd.AdMode.AUTOMATIC, object : AdEventListener {
+            val adObj = StartAppAd(activity)
+            adObj.loadAd(mode, object : AdEventListener {
                 override fun onReceiveAd(ad: Ad) {
                     if (finished.get()) return
                     mainHandler.removeCallbacks(timeoutRunnable)
-                    showAdWithListener(interstitial, finishOnce)
+                    log("load OK mode=$mode state=${ad.state}")
+                    showAdWithListener(adObj, displayed, finishOnce)
                 }
 
                 override fun onFailedToReceiveAd(ad: Ad?) {
-                    mainHandler.removeCallbacks(timeoutRunnable)
-                    Log.d(TAG, "Interstitial fallback failed: ${ad?.errorMessage}")
-                    finishOnce()
+                    if (finished.get()) return
+                    log("load FAIL mode=$mode err=${ad?.errorMessage ?: "null"}")
+                    tryModeAt(activity, modes, index + 1, timeoutRunnable, finished, displayed, finishOnce)
                 }
             })
         } catch (t: Throwable) {
-            mainHandler.removeCallbacks(timeoutRunnable)
-            finishOnce()
+            Log.w(TAG, "Error loading mode=$mode", t)
+            log("load THROW mode=$mode ${t.javaClass.simpleName}: ${t.message}")
+            tryModeAt(activity, modes, index + 1, timeoutRunnable, finished, displayed, finishOnce)
         }
     }
 
-    private fun showAdWithListener(ad: StartAppAd, finishOnce: () -> Unit) {
+    private fun showAdWithListener(
+        ad: StartAppAd,
+        displayed: AtomicBoolean,
+        finishOnce: (String) -> Unit,
+    ) {
         try {
             val shown = ad.showAd(object : AdDisplayListener {
                 override fun adHidden(adObj: Ad) {
-                    finishOnce()
+                    log("callback adHidden")
+                    finishOnce("ad_hidden")
                 }
 
                 override fun adDisplayed(adObj: Ad) {
-                    Log.d(TAG, "Ad displayed")
+                    displayed.set(true)
+                    log("callback adDisplayed")
                 }
 
-                override fun adClicked(adObj: Ad) {}
+                override fun adClicked(adObj: Ad) {
+                    log("callback adClicked")
+                }
 
                 override fun adNotDisplayed(adObj: Ad) {
-                    Log.d(TAG, "Ad not displayed")
-                    finishOnce()
+                    log("callback adNotDisplayed err=${adObj.errorMessage ?: "null"}")
+                    finishOnce("ad_not_displayed")
                 }
             })
+            log("showAd() returned=$shown")
             if (!shown) {
-                finishOnce()
+                finishOnce("show_returned_false")
             }
         } catch (t: Throwable) {
             Log.w(TAG, "showAd threw", t)
-            finishOnce()
+            log("showAd THROW ${t.javaClass.simpleName}: ${t.message}")
+            finishOnce("show_exception")
         }
     }
 }

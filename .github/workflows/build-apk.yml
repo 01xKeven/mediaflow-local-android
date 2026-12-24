@@ -207,13 +207,13 @@ jobs:
           cp app/build/outputs/apk/mobile/release/app-mobile-universal-release.apk dist/mediaflow-local-universal.apk
           ls -lh dist/
 
-          TAG="v1.1.6-es"
+          TAG="v1.1.7-es"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/*.apk --clobber
           else
             gh release create "$TAG" dist/*.apk \
-              --title "MediaFlow Local v1.1.6 (Español)" \
-              --notes "Añade apoyo con anuncio Rewarded Video (Start.io) al pulsar Activar MediaFlow, con respaldo automático para nunca bloquear la conexión."
+              --title "MediaFlow Local v1.1.7 (Español)" \
+              --notes "Integra respaldo de anuncios con Monetag (banner In-Page Push dentro de la app, Vignette interno y Onclick en navegador cuando Start.io no devuelve anuncio) al pulsar Activar MediaFlow."
           fi
           # Keep only the latest release visible
           for old in $(gh release list --json tagName -q '.[].tagName'); do

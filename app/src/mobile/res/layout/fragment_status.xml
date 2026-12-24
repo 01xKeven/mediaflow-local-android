@@ -55,6 +55,22 @@
             android:orientation="vertical"
             android:padding="16dp">
 
+            <!-- Monetag fixed In-Page Push banner (visible before activating) -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_banner_ad"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                app:cardCornerRadius="12dp"
+                app:cardElevation="1dp">
+
+                <WebView
+                    android:id="@+id/banner_webview"
+                    android:layout_width="match_parent"
+                    android:layout_height="110dp" />
+
+            </com.google.android.material.card.MaterialCardView>
+
             <!-- Status card -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"

@@ -80,6 +80,7 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        StartIoAds.setLogSink { line -> vm.appendLog(line) }
         StartIoAds.init(this)
 
         val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
@@ -208,6 +209,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        StartIoAds.setLogSink(null)
         logCollectJob?.cancel()
         try { unbindService(serviceConnection) } catch (_: Exception) {}
         super.onDestroy()

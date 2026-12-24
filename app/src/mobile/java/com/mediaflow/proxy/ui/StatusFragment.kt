@@ -24,6 +24,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.mediaflow.proxy.BatteryOptimization
 import com.mediaflow.proxy.MainActivity
+import com.mediaflow.proxy.MonetagAds
 import com.mediaflow.proxy.NetworkUtils
 import com.mediaflow.proxy.ProxyService
 import com.mediaflow.proxy.StartIoAds
@@ -56,6 +57,10 @@ class StatusFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+
+        activity?.let { act ->
+            MonetagAds.loadBanner(act, binding.bannerWebview)
+        }
 
         viewLifecycleOwner.lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -167,15 +172,31 @@ class StatusFragment : Fragment() {
         val act = activity ?: return
         binding.btnToggle.isEnabled = false
         binding.btnToggle.text = "Cargando anuncio…"
-        StartIoAds.showLongestAdThenRun(act) {
-            if (_binding != null) {
-                binding.btnToggle.isEnabled = true
-                if (!vm.isRunning.value) {
-                    binding.btnToggle.text = "Activar MediaFlow"
+        StartIoAds.showLongestAdThenRun(act) { startIoShown ->
+            val finishActivation = {
+                if (_binding != null) {
+                    binding.btnToggle.isEnabled = true
+                    if (!vm.isRunning.value) {
+                        binding.btnToggle.text = "Activar MediaFlow"
+                    }
+                }
+                showActivatedDialogOnNextRunning = true
+                startProxyNow(svc)
+            }
+            if (startIoShown || act.isFinishing || act.isDestroyed) {
+                finishActivation()
+            } else {
+                // Start MediaFlow immediately in the background and open Monetag Onclick in Chrome
+                // (falls back to in-app Vignette modal if no browser is available).
+                val openedBrowser = MonetagAds.openOnclickInBrowser(act)
+                if (openedBrowser) {
+                    finishActivation()
+                } else {
+                    MonetagAds.showVignetteFallbackThenRun(act) {
+                        finishActivation()
+                    }
                 }
             }
-            showActivatedDialogOnNextRunning = true
-            startProxyNow(svc)
         }
     }
 
@@ -253,6 +274,11 @@ class StatusFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        try {
+            _binding?.bannerWebview?.stopLoading()
+            _binding?.bannerWebview?.loadUrl("about:blank")
+            _binding?.bannerWebview?.destroy()
+        } catch (_: Throwable) {}
         super.onDestroyView()
         _binding = null
     }
