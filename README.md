@@ -1,6 +1,5 @@
 # MediaFlow Local (Android)
 
-[![Descargas totales](https://img.shields.io/github/downloads/01xKeven/mediaflow-local-android/total?style=for-the-badge&color=6d28d9&label=Descargas%20totales)](https://github.com/01xKeven/mediaflow-local-android/releases/latest)
 [![Descargas última versión](https://img.shields.io/github/downloads/01xKeven/mediaflow-local-android/latest/total?style=for-the-badge&color=2563eb&label=Última%20versión)](https://github.com/01xKeven/mediaflow-local-android/releases/latest)
 [![Versión](https://img.shields.io/github/v/release/01xKeven/mediaflow-local-android?style=for-the-badge&color=16a34a&label=Versión)](https://github.com/01xKeven/mediaflow-local-android/releases/latest)
 
