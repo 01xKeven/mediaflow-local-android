@@ -14,9 +14,9 @@ El código fuente es **100% público** y los APKs se compilan automáticamente m
 
 **[Descargar la última versión (Releases)](https://github.com/01xKeven/mediaflow-local-android/releases/latest)**
 
-- **`mediaflow-local-arm64-v8a.apk`** *(recomendado — mayoría de celulares modernos, ~9.6 MB)*
-- **`mediaflow-local-armeabi-v7a.apk`** *(celulares antiguos de 32 bits, ~9 MB)*
-- **`mediaflow-local-universal.apk`** *(compatible con cualquier dispositivo, ~31 MB)*
+- **`mediaflow-local-arm64-v8a.apk`** *(recomendado — mayoría de celulares modernos)*
+- **`mediaflow-local-armeabi-v7a.apk`** *(celulares antiguos de 32 bits)*
+- **`mediaflow-local-universal.apk`** *(compatible con cualquier dispositivo)*
 
 ---
 
@@ -24,8 +24,8 @@ El código fuente es **100% público** y los APKs se compilan automáticamente m
 
 1. Instala el APK y ábrelo.
 2. Pulsa **Activar MediaFlow** y permite quitar el ahorro de batería (para que Android no lo cierre al abrir Stremio).
-3. Copia la **URL** (`http://192.168.x.x:8888`) y la **contraseña** (`mediaflow` por defecto).
-4. Mantén el teléfono **encendido y conectado a tu Wi-Fi** para que funcione en tu celular, TV o PC.
+3. Copia la **URL fija** (nunca cambia) y la **contraseña** (`mediaflow` por defecto) y pégalas en Multi Bridge.
+4. **Mantén el celular conectado a internet** mientras la uses para que funcione en tu celular, TV o PC.
 
 ---
 

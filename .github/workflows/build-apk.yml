@@ -213,7 +213,7 @@ jobs:
           else
             gh release create "$TAG" dist/*.apk \
               --title "MediaFlow Local v1.1.7 (Español)" \
-              --notes "Integra respaldo de anuncios con Monetag (banner In-Page Push dentro de la app, Vignette interno y Onclick en navegador cuando Start.io no devuelve anuncio) al pulsar Activar MediaFlow."
+              --notes $'mediaflow-local-arm64-v8a.apk (recomendado — mayoría de celulares modernos)\nmediaflow-local-armeabi-v7a.apk (celulares antiguos de 32 bits)\nmediaflow-local-universal.apk (compatible con cualquier dispositivo)'
           fi
           # Keep only the latest release visible
           for old in $(gh release list --json tagName -q '.[].tagName'); do
