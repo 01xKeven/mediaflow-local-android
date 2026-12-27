@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
@@ -31,6 +32,10 @@ import com.mediaflow.proxy.StartIoAds
 import com.mediaflow.proxy.databinding.FragmentStatusBinding
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class StatusFragment : Fragment() {
 
@@ -148,14 +153,22 @@ class StatusFragment : Fragment() {
 
         binding.btnExportLogs.setOnClickListener {
             val text = vm.logs.value.joinToString("\n")
-            if (text.isBlank()) return@setOnClickListener
-            startActivity(Intent.createChooser(
-                Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, "MediaFlow Local Logs")
-                    putExtra(Intent.EXTRA_TEXT, text)
-                }, "Exportar registro"
-            ))
+            if (text.isBlank()) {
+                Toast.makeText(requireContext(), "No hay registro para exportar", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val ctx = requireContext()
+            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+            val file = File(ctx.cacheDir, "mediaflow-logs-$stamp.txt").apply { writeText(text) }
+            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "MediaFlow Local Logs")
+                clipData = ClipData.newRawUri("MediaFlow Local Logs", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, "Exportar registro"))
         }
     }
 
