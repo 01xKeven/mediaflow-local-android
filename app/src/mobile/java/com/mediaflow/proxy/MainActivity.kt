@@ -100,7 +100,7 @@ class MainActivity : AppCompatActivity() {
         val serviceIntent = Intent(this, ProxyService::class.java)
         lifecycleScope.launch {
             val cfg = com.mediaflow.proxy.ConfigRepository(this@MainActivity).config.first()
-            if (cfg.autoStart) {
+            if (cfg.autoStart && com.mediaflow.proxy.AdSessionManager.isSessionActive(this@MainActivity)) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     startForegroundService(serviceIntent)
                 } else {

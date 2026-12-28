@@ -104,6 +104,21 @@ object StartIoAds {
         }
     }
 
+    fun isReady(): Boolean = preloadReady && preloadedRewarded != null
+
+    /**
+     * Shows a Start.io ad ONLY if a preloaded ad is already ready (0ms wait when pending/no fill).
+     * Never blocks the caller waiting for a network timeout.
+     */
+    fun showIfReadyThenRun(activity: Activity, onComplete: (adShown: Boolean) -> Unit) {
+        if (!isReady() || activity.isFinishing || activity.isDestroyed) {
+            onComplete(false)
+            preload(activity.applicationContext)
+            return
+        }
+        showLongestAdThenRun(activity, onComplete)
+    }
+
     /**
      * Shows the longest available Start.io ad (Rewarded Video -> Video -> Fullpage -> Automatic).
      * Always invokes [onComplete] exactly once on the main thread, even if the ad

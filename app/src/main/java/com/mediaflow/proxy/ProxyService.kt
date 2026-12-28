@@ -14,8 +14,10 @@ import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -42,6 +44,8 @@ class ProxyService : Service() {
 
     @Volatile
     private var isStarting = false
+
+    private var sessionExpiryJob: Job? = null
 
     private lateinit var voeHelper: VoeHelperServer
     private lateinit var configRepo: ConfigRepository
@@ -73,6 +77,11 @@ class ProxyService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_START -> {
+                if (BuildConfig.FLAVOR == "mobile" && !AdSessionManager.isSessionActive(this)) {
+                    updateNotification("Sesión de 12 h expirada — abre la app y pulsa Activar MediaFlow.", false)
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 startForeground(NOTIFICATION_ID, buildNotification("Iniciando MediaFlow…", false))
                 startProxy()
                 return START_STICKY
@@ -81,11 +90,18 @@ class ProxyService : Service() {
                 try { tunnelManager.stop() } catch (_: Exception) {}
                 try { voeHelper.stop() } catch (_: Exception) {}
                 try { proxyManager.stop() } catch (_: Exception) {}
+                sessionExpiryJob?.cancel()
                 removeNotification()
                 stopSelf()
                 sendBroadcast(Intent(ACTION_QUIT_APP).setPackage(packageName))
                 return START_NOT_STICKY
             }
+        }
+
+        if (BuildConfig.FLAVOR == "mobile" && !AdSessionManager.isSessionActive(this)) {
+            updateNotification("Sesión de 12 h expirada — abre la app y pulsa Activar MediaFlow.", false)
+            stopSelf()
+            return START_NOT_STICKY
         }
 
         startForeground(NOTIFICATION_ID, buildNotification("Iniciando MediaFlow…", false))
@@ -107,6 +123,7 @@ class ProxyService : Service() {
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onDestroy() {
+        sessionExpiryJob?.cancel()
         try { tunnelManager.stop() } catch (_: Exception) {}
         try { voeHelper.stop() } catch (_: Exception) {}
         try { proxyManager.stop() } catch (_: Exception) {}
@@ -115,6 +132,8 @@ class ProxyService : Service() {
     }
 
     fun stopProxy() {
+        sessionExpiryJob?.cancel()
+        sessionExpiryJob = null
         try {
             tunnelManager.stop()
             voeHelper.stop()
@@ -128,6 +147,10 @@ class ProxyService : Service() {
 
     fun startProxy() {
         if (proxyManager.isRunning || isStarting) return
+        if (BuildConfig.FLAVOR == "mobile" && !AdSessionManager.isSessionActive(this)) {
+            updateNotification("Sesión de 12 h expirada — abre la app y pulsa Activar MediaFlow.", false)
+            return
+        }
         isStarting = true
         scope.launch {
             try {
@@ -137,6 +160,7 @@ class ProxyService : Service() {
                 if (ok) {
                     voeHelper.start(cfg.port, cfg.apiPassword)
                     tunnelManager.start(cfg.port)
+                    scheduleSessionExpiryCheck()
                 }
                 updateNotification(runningText(cfg.port, ok, tunnelManager.tunnelUrl), ok)
             } catch (t: Throwable) {
@@ -146,6 +170,39 @@ class ProxyService : Service() {
                 isStarting = false
             }
         }
+    }
+
+    private fun scheduleSessionExpiryCheck() {
+        sessionExpiryJob?.cancel()
+        if (BuildConfig.FLAVOR != "mobile") return
+        val remaining = AdSessionManager.remainingMs(this)
+        if (remaining <= 0L) {
+            stopForExpiredSession()
+            return
+        }
+        sessionExpiryJob = scope.launch {
+            delay(remaining)
+            if (!AdSessionManager.isSessionActive(this@ProxyService)) {
+                stopForExpiredSession()
+            } else {
+                scheduleSessionExpiryCheck()
+            }
+        }
+    }
+
+    private fun stopForExpiredSession() {
+        try {
+            tunnelManager.stop()
+            voeHelper.stop()
+            proxyManager.stop()
+        } catch (t: Throwable) {
+            Log.e(TAG, "Error stopping expired session: ${t.message}", t)
+        }
+        updateNotification(
+            "Sesión de 12 h terminada. Toca para renovar MediaFlow y seguir viendo.",
+            false
+        )
+        stopSelf()
     }
 
     private fun runningText(port: Int, ok: Boolean, tunnelUrl: String? = null): String {

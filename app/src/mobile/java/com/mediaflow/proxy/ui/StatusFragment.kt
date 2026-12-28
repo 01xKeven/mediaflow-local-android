@@ -23,6 +23,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.mediaflow.proxy.AdSessionManager
 import com.mediaflow.proxy.BatteryOptimization
 import com.mediaflow.proxy.MainActivity
 import com.mediaflow.proxy.MonetagAds
@@ -85,13 +86,14 @@ class StatusFragment : Fragment() {
                         "Detenido"
                     }
                     binding.tvSubtitle.text = if (running) {
+                        val remaining = AdSessionManager.remainingFormatted(requireContext())
                         if (tunnelUrl != null) {
-                            "Funciona con Voe, Byse y todos los servidores, dentro y fuera de casa."
+                            "Sesión activa: $remaining restantes · Funciona con Voe, Byse y todos los servidores."
                         } else {
-                            "Preparando URL pública de Cloudflare para que funcionen todos los servidores…"
+                            "Sesión activa: $remaining restantes · Preparando URL pública de Cloudflare…"
                         }
                     } else {
-                        "Pulsa el botón para activar MediaFlow con túnel público."
+                        "Pulsa el botón para ver un anuncio y activar MediaFlow por 12 horas."
                     }
 
                     val fixedUrl = (activity as? MainActivity)?.proxyService?.tunnelManager?.aliasUrl
@@ -183,32 +185,53 @@ class StatusFragment : Fragment() {
 
     private fun activateWithAd(svc: ProxyService?) {
         val act = activity ?: return
+        if (AdSessionManager.isSessionActive(act)) {
+            showActivatedDialogOnNextRunning = true
+            startProxyNow(svc)
+            return
+        }
+
         binding.btnToggle.isEnabled = false
         binding.btnToggle.text = "Cargando anuncio…"
-        StartIoAds.showLongestAdThenRun(act) { startIoShown ->
-            val finishActivation = {
-                if (_binding != null) {
-                    binding.btnToggle.isEnabled = true
-                    if (!vm.isRunning.value) {
-                        binding.btnToggle.text = "Activar MediaFlow"
-                    }
+
+        val resetButton = {
+            if (_binding != null) {
+                binding.btnToggle.isEnabled = true
+                if (!vm.isRunning.value) {
+                    binding.btnToggle.text = "Activar MediaFlow"
                 }
-                showActivatedDialogOnNextRunning = true
-                startProxyNow(svc)
             }
-            if (startIoShown || act.isFinishing || act.isDestroyed) {
-                finishActivation()
+        }
+
+        val onAdSuccess = {
+            AdSessionManager.grantSession(act)
+            resetButton()
+            showActivatedDialogOnNextRunning = true
+            startProxyNow(svc)
+        }
+
+        val onAdFailed = {
+            resetButton()
+            if (isAdded) {
+                Toast.makeText(
+                    requireContext(),
+                    "No se activó: completa el anuncio (desactiva bloqueadores/DNS si los usas).",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+
+        // Use Start.io immediately only if already preloaded (0ms wait when no fill).
+        StartIoAds.showIfReadyThenRun(act) { startIoShown ->
+            if (startIoShown) {
+                onAdSuccess()
             } else {
-                // Start MediaFlow immediately in the background and open Monetag Onclick in Chrome
-                // (falls back to in-app Vignette modal if no browser is available).
-                val openedBrowser = MonetagAds.openOnclickInBrowser(act)
-                if (openedBrowser) {
-                    finishActivation()
-                } else {
-                    MonetagAds.showVignetteFallbackThenRun(act) {
-                        finishActivation()
-                    }
-                }
+                MonetagAds.showRequiredAdThenRun(
+                    activity = act,
+                    title = "Activar sesión de 12 h",
+                    onSuccess = onAdSuccess,
+                    onFailed = onAdFailed,
+                )
             }
         }
     }

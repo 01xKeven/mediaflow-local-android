@@ -20,7 +20,7 @@ class BootReceiver : BroadcastReceiver() {
         val repo = ConfigRepository(context)
         CoroutineScope(Dispatchers.IO).launch {
             val cfg = repo.config.first()
-            if (cfg.autoStart) {
+            if (cfg.autoStart && (BuildConfig.FLAVOR != "mobile" || AdSessionManager.isSessionActive(context))) {
                 val serviceIntent = Intent(context, ProxyService::class.java)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     context.startForegroundService(serviceIntent)

@@ -16,10 +16,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.mediaflow.proxy.AdSessionManager
 import com.mediaflow.proxy.ConfigRepository
 import com.mediaflow.proxy.ConfigSerializer
 import com.mediaflow.proxy.MainActivity
+import com.mediaflow.proxy.MonetagAds
 import com.mediaflow.proxy.ProxyConfig
+import com.mediaflow.proxy.StartIoAds
 import com.mediaflow.proxy.UpdateChecker
 import com.mediaflow.proxy.UpdateInstaller
 import com.mediaflow.proxy.databinding.FragmentConfigBinding
@@ -86,9 +89,44 @@ class ConfigFragment : Fragment() {
             val cfg = buildConfig()
             vm.saveConfig(cfg)
 
-            // Restart proxy if it's currently running so new config takes effect
+            // Restart proxy if it's currently running so new config takes effect.
+            // If utility ad cooldown elapsed (4h), show an ad before restarting.
             val svc = (activity as? MainActivity)?.proxyService
             if (svc != null && svc.proxyManager.isRunning) {
+                val act = activity
+                if (act != null && AdSessionManager.shouldShowUtilityAd(act)) {
+                    StartIoAds.showIfReadyThenRun(act) { startIoShown ->
+                        val doRestart = {
+                            AdSessionManager.markAdCompleted(act)
+                            svc.stopProxy()
+                            svc.startProxy()
+                            vm.setRunning(true)
+                            _binding?.let { b ->
+                                b.tvSaveStatus.visibility = View.VISIBLE
+                                view.postDelayed({ _binding?.tvSaveStatus?.visibility = View.GONE }, 2000)
+                            }
+                        }
+                        if (startIoShown) {
+                            doRestart()
+                        } else {
+                            MonetagAds.showRequiredAdThenRun(
+                                activity = act,
+                                title = "Reiniciar y aplicar cambios",
+                                onSuccess = doRestart,
+                                onFailed = {
+                                    if (isAdded) {
+                                        Toast.makeText(
+                                            requireContext(),
+                                            "Guardado, pero no se reinició el proxy sin completar el anuncio.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    return@setOnClickListener
+                }
                 svc.stopProxy()
                 svc.startProxy()
                 vm.setRunning(true)
