@@ -38,7 +38,7 @@ object MonetagAds {
     private const val ONCLICK_PAGE_URL = "https://01xkeven.github.io/onclick.html"
 
     /** Minimum visible wait (seconds) after the ad finishes loading so Monetag counts it cleanly. */
-    private const val REQUIRED_WAIT_SECONDS = 8
+    private const val REQUIRED_WAIT_SECONDS = 30
 
     /** Max time to wait for the ad script / page to load before showing the retry / AdBlock error. */
     private const val LOAD_TIMEOUT_MS = 12_000L
