@@ -96,7 +96,7 @@ class ConfigFragment : Fragment() {
                 val act = activity
                 if (act != null && AdSessionManager.shouldShowUtilityAd(act)) {
                     StartIoAds.showIfReadyThenRun(act) { startIoShown ->
-                        val doRestart = {
+                        val doRestart: () -> Unit = {
                             AdSessionManager.markAdCompleted(act)
                             svc.stopProxy()
                             svc.startProxy()
