@@ -32,7 +32,7 @@ import javax.crypto.spec.SecretKeySpec
  * Endpoints:
  *   GET /voe?d=<embed_url>&api_password=<password>
  *   GET|HEAD /mega?d=<mega_url>&api_password=<password>
- *   *  /* -> transparent streaming reverse-proxy to MediaFlow Proxy Light on 127.0.0.1:<proxyPort>
+ *   *  /<path> -> transparent streaming reverse-proxy to MediaFlow Proxy Light on 127.0.0.1:<proxyPort>
  *            (injects X-MediaFlow-Mega: 1 on /health so Cloudflare tunnel clients auto-detect /mega)
  */
 class VoeHelperServer(private val onLog: (String) -> Unit) {
