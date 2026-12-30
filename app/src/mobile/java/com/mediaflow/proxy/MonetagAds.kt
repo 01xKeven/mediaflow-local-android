@@ -35,6 +35,7 @@ object MonetagAds {
     private const val SRC_IN_PAGE_PUSH = "https://nap5k.com/tag.min.js"
     private const val ZONE_VIGNETTE = "12557532"
     private const val SRC_VIGNETTE = "https://n6wxm.com/vignette.min.js"
+    private const val DIRECT_LINK_URL = "https://uplcm.com/4/12601001"
     private const val ONCLICK_PAGE_URL = "https://01xkeven.github.io/onclick.html"
 
     /** Minimum visible wait (seconds) after the ad finishes loading so Monetag counts it cleanly. */
@@ -155,8 +156,18 @@ object MonetagAds {
                 val url = request.url.toString()
                 if (url.startsWith("http://") || url.startsWith("https://")) {
                     onNavigateHttp(url)
+                } else if (request.hasGesture() && (url.startsWith("market://") || url.startsWith("intent://"))) {
+                    try {
+                        val intent = if (url.startsWith("intent://")) {
+                            Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
+                        } else {
+                            Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                        }
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        view.context.startActivity(intent)
+                    } catch (_: Throwable) {}
                 }
-                // Keep navigation inside the in-app WebView.
+                // Keep HTTP/HTTPS navigation inside the in-app WebView.
                 return true
             }
 
@@ -224,16 +235,17 @@ object MonetagAds {
     }
 
     /**
-     * Shows the required Monetag Vignette ad gate (zone 12557532) before activating or renewing
-     * the 12-hour proxy session:
-     * - Waits for the Monetag script to actually load (detects AdGuard/NextDNS/private DNS blocks).
-     * - Enforces an 8-second countdown before enabling the "Continuar" button (no forced clicks).
-     * - Never unlocks if the ad fails to load; offers "Reintentar" or "Cancelar" instead.
+     * Shows a required fullscreen Monetag ad gate inside the app:
+     * - Vignette (zone 12557532) when [useDirectLink] is false
+     * - DirectLink / SmartLink (zone 12601001) when [useDirectLink] is true
+     * Enforces a 30-second countdown after load and blocks bypass on AdBlock/DNS errors.
      */
     @SuppressLint("JavascriptInterface")
     fun showRequiredAdThenRun(
         activity: Activity,
-        title: String = "Activar sesión de 12 h",
+        title: String = "Activar sesión de 6 h",
+        useDirectLink: Boolean = false,
+        continueLabel: String = "✓ Continuar",
         onSuccess: () -> Unit,
         onFailed: () -> Unit,
     ) {
@@ -243,7 +255,7 @@ object MonetagAds {
         }
 
         val completed = AtomicBoolean(false)
-        val scriptLoaded = AtomicBoolean(false)
+        val adLoaded = AtomicBoolean(false)
         val failed = AtomicBoolean(false)
         val countdownStarted = AtomicBoolean(false)
         val canContinue = AtomicBoolean(false)
@@ -333,8 +345,8 @@ object MonetagAds {
 
         val tvErrorBody = TextView(activity).apply {
             text = "Parece que no hay conexión o que un bloqueador de anuncios " +
-                "(como AdGuard DNS, NextDNS o DNS privado) está bloqueando el anuncio.\n\n" +
-                "Desactívalo un momento y pulsa Reintentar para activar MediaFlow."
+                "(como uBlock, AdGuard DNS, NextDNS o DNS privado) está bloqueando el anuncio.\n\n" +
+                "Desactívalo un momento y pulsa Reintentar."
             textSize = 14f
             setTextColor(Color.parseColor("#4B5563"))
             gravity = Gravity.CENTER
@@ -434,7 +446,7 @@ object MonetagAds {
                             } else {
                                 canContinue.set(true)
                                 btnAction.isEnabled = true
-                                btnAction.text = "✓ Continuar"
+                                btnAction.text = continueLabel
                                 btnAction.setBackgroundColor(Color.parseColor("#16A34A"))
                             }
                         }
@@ -447,7 +459,7 @@ object MonetagAds {
 
         val startLoad = {
             failed.set(false)
-            scriptLoaded.set(false)
+            adLoaded.set(false)
             countdownStarted.set(false)
             canContinue.set(false)
             timeoutRunnable?.let { mainHandler.removeCallbacks(it) }
@@ -460,38 +472,55 @@ object MonetagAds {
             btnAction.setBackgroundColor(Color.parseColor("#374151"))
 
             val timeout = Runnable {
-                if (!scriptLoaded.get()) {
+                if (!adLoaded.get()) {
                     showErrorState()
                 }
             }
             timeoutRunnable = timeout
             mainHandler.postDelayed(timeout, LOAD_TIMEOUT_MS)
 
-            webView.loadDataWithBaseURL(
-                BASE_URL,
-                buildAdHtml(ZONE_VIGNETTE, SRC_VIGNETTE, "MediaFlow Local", reportToBridge = true),
-                "text/html",
-                "UTF-8",
-                null,
-            )
+            if (useDirectLink) {
+                webView.loadUrl(DIRECT_LINK_URL)
+            } else {
+                webView.loadDataWithBaseURL(
+                    BASE_URL,
+                    buildAdHtml(ZONE_VIGNETTE, SRC_VIGNETTE, "MediaFlow Local", reportToBridge = true),
+                    "text/html",
+                    "UTF-8",
+                    null,
+                )
+            }
         }
 
-        webView.addJavascriptInterface(object {
-            @JavascriptInterface
-            fun onScriptLoaded() {
-                scriptLoaded.set(true)
-                startCountdown()
-            }
+        if (!useDirectLink) {
+            webView.addJavascriptInterface(object {
+                @JavascriptInterface
+                fun onScriptLoaded() {
+                    adLoaded.set(true)
+                    startCountdown()
+                }
 
-            @JavascriptInterface
-            fun onScriptError() {
-                showErrorState()
-            }
-        }, "AdBridge")
+                @JavascriptInterface
+                fun onScriptError() {
+                    showErrorState()
+                }
+            }, "AdBridge")
+        }
 
         configureWebView(
             webView = webView,
             onNavigateHttp = { url -> webView.loadUrl(url) },
+            onPageFinished = if (useDirectLink) {
+                {
+                    val cur = webView.url ?: ""
+                    if (cur.startsWith("http://") || cur.startsWith("https://")) {
+                        adLoaded.set(true)
+                        startCountdown()
+                    }
+                }
+            } else {
+                null
+            },
             onMainFrameError = { showErrorState() },
         )
 
@@ -516,6 +545,44 @@ object MonetagAds {
         } catch (_: Throwable) {
             finishFailed()
         }
+    }
+
+    /**
+     * Two-step in-app ad flow:
+     * 1) Vignette (12557532) — 30s
+     * 2) DirectLink / SmartLink (12601001) — 30s
+     * If step 1 finishes and step 2 is cancelled/fails, [onCompleteFirstOnly] fires so the user
+     * still receives the 6-hour base session.
+     */
+    fun showDoubleAdThenRun(
+        activity: Activity,
+        onCompleteBoth: () -> Unit,
+        onCompleteFirstOnly: () -> Unit,
+        onFailed: () -> Unit,
+    ) {
+        showRequiredAdThenRun(
+            activity = activity,
+            title = "Anuncio 1 de 2 · 6 h aseguradas",
+            useDirectLink = false,
+            continueLabel = "Ir al anuncio 2 →",
+            onSuccess = {
+                mainHandler.post {
+                    if (activity.isFinishing || activity.isDestroyed) {
+                        onCompleteFirstOnly()
+                        return@post
+                    }
+                    showRequiredAdThenRun(
+                        activity = activity,
+                        title = "Anuncio 2 de 2 · ¡último para 12 h!",
+                        useDirectLink = true,
+                        continueLabel = "✓ Activar 12 horas",
+                        onSuccess = onCompleteBoth,
+                        onFailed = onCompleteFirstOnly,
+                    )
+                }
+            },
+            onFailed = onFailed,
+        )
     }
 
     /**

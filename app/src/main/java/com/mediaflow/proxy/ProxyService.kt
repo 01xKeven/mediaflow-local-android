@@ -78,7 +78,7 @@ class ProxyService : Service() {
             }
             ACTION_START -> {
                 if (BuildConfig.FLAVOR == "mobile" && !AdSessionManager.isSessionActive(this)) {
-                    updateNotification("Sesión de 12 h expirada — abre la app y pulsa Activar MediaFlow.", false)
+                    updateNotification("Sesión expirada — abre la app y pulsa Activar MediaFlow.", false)
                     stopSelf()
                     return START_NOT_STICKY
                 }
@@ -99,7 +99,7 @@ class ProxyService : Service() {
         }
 
         if (BuildConfig.FLAVOR == "mobile" && !AdSessionManager.isSessionActive(this)) {
-            updateNotification("Sesión de 12 h expirada — abre la app y pulsa Activar MediaFlow.", false)
+            updateNotification("Sesión expirada — abre la app y pulsa Activar MediaFlow.", false)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -148,7 +148,7 @@ class ProxyService : Service() {
     fun startProxy() {
         if (proxyManager.isRunning || isStarting) return
         if (BuildConfig.FLAVOR == "mobile" && !AdSessionManager.isSessionActive(this)) {
-            updateNotification("Sesión de 12 h expirada — abre la app y pulsa Activar MediaFlow.", false)
+            updateNotification("Sesión expirada — abre la app y pulsa Activar MediaFlow.", false)
             return
         }
         isStarting = true
@@ -199,7 +199,7 @@ class ProxyService : Service() {
             Log.e(TAG, "Error stopping expired session: ${t.message}", t)
         }
         updateNotification(
-            "Sesión de 12 h terminada. Toca para renovar MediaFlow y seguir viendo.",
+            "Sesión terminada. Toca para renovar MediaFlow y seguir viendo.",
             false
         )
         stopSelf()

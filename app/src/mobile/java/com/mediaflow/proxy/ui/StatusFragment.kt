@@ -14,6 +14,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import kotlinx.coroutines.delay
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -93,8 +94,10 @@ class StatusFragment : Fragment() {
                             "Sesión activa: $remaining restantes · Preparando URL pública de Cloudflare…"
                         }
                     } else {
-                        "Pulsa el botón para ver un anuncio y activar MediaFlow por 12 horas."
+                        "Elige 1 anuncio (6 h) o 2 anuncios (12 h) para activar MediaFlow."
                     }
+
+                    updateExtendButtonState(running)
 
                     val fixedUrl = (activity as? MainActivity)?.proxyService?.tunnelManager?.aliasUrl
                     binding.cardConnection.visibility = if (running) View.VISIBLE else View.GONE
@@ -118,6 +121,25 @@ class StatusFragment : Fragment() {
                     if (running && tunnelUrl != null && showActivatedDialogOnNextRunning) {
                         showActivatedDialogOnNextRunning = false
                         showActivatedDialog(fixedUrl ?: tunnelUrl, password)
+                    }
+                }
+            }
+        }
+
+        // Periodic UI refresh so remaining time and "+6 h" button stay accurate.
+        viewLifecycleOwner.lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    delay(60_000L)
+                    if (_binding != null && vm.isRunning.value) {
+                        val remaining = AdSessionManager.remainingFormatted(requireContext())
+                        val tunnelUrl = vm.tunnelUrl.value
+                        binding.tvSubtitle.text = if (tunnelUrl != null) {
+                            "Sesión activa: $remaining restantes · Funciona con Voe, Byse y todos los servidores."
+                        } else {
+                            "Sesión activa: $remaining restantes · Preparando URL pública de Cloudflare…"
+                        }
+                        updateExtendButtonState(true)
                     }
                 }
             }
@@ -149,6 +171,10 @@ class StatusFragment : Fragment() {
             } else {
                 proceedWithBatteryCheck()
             }
+        }
+
+        binding.btnExtendSession.setOnClickListener {
+            extendSessionWithAd()
         }
 
         binding.btnClearLogs.setOnClickListener { vm.clearLogs() }
@@ -183,6 +209,76 @@ class StatusFragment : Fragment() {
         }
     }
 
+    private fun updateExtendButtonState(running: Boolean) {
+        if (_binding == null) return
+        val canExtend = running && AdSessionManager.canExtendSession(requireContext())
+        binding.btnExtendSession.visibility = if (canExtend) View.VISIBLE else View.GONE
+    }
+
+    private fun refreshRunningSubtitle() {
+        if (_binding == null || !isAdded) return
+        val running = vm.isRunning.value
+        val tunnelUrl = vm.tunnelUrl.value
+        if (running) {
+            val remaining = AdSessionManager.remainingFormatted(requireContext())
+            binding.tvSubtitle.text = if (tunnelUrl != null) {
+                "Sesión activa: $remaining restantes · Funciona con Voe, Byse y todos los servidores."
+            } else {
+                "Sesión activa: $remaining restantes · Preparando URL pública de Cloudflare…"
+            }
+        }
+        updateExtendButtonState(running)
+    }
+
+    private fun extendSessionWithAd() {
+        val act = activity ?: return
+        if (!AdSessionManager.canExtendSession(act)) {
+            updateExtendButtonState(vm.isRunning.value)
+            return
+        }
+        val useDirectLink = AdSessionManager.shouldUseDirectLinkForExtend(act)
+        val format = if (useDirectLink) AdSessionManager.FORMAT_DIRECTLINK else AdSessionManager.FORMAT_VIGNETTE
+        binding.btnExtendSession.isEnabled = false
+        binding.btnExtendSession.text = "Cargando anuncio…"
+
+        val resetExtendBtn = {
+            if (_binding != null) {
+                binding.btnExtendSession.isEnabled = true
+                binding.btnExtendSession.text = "+6 h viendo un anuncio (máx. 12 h)"
+            }
+        }
+
+        MonetagAds.showRequiredAdThenRun(
+            activity = act,
+            title = "Sumar +6 h (máx. 12 h)",
+            useDirectLink = useDirectLink,
+            continueLabel = "✓ Sumar tiempo",
+            onSuccess = {
+                AdSessionManager.extendSession(act, AdSessionManager.BASE_SESSION_DURATION_MS, format)
+                resetExtendBtn()
+                refreshRunningSubtitle()
+                if (isAdded) {
+                    val remaining = AdSessionManager.remainingFormatted(requireContext())
+                    Toast.makeText(
+                        requireContext(),
+                        "¡Tiempo sumado! Sesión activa: $remaining restantes.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            },
+            onFailed = {
+                resetExtendBtn()
+                if (isAdded) {
+                    Toast.makeText(
+                        requireContext(),
+                        "No se sumó tiempo: completa el anuncio (desactiva bloqueadores/DNS si los usas).",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            },
+        )
+    }
+
     private fun activateWithAd(svc: ProxyService?) {
         val act = activity ?: return
         if (AdSessionManager.isSessionActive(act)) {
@@ -191,6 +287,25 @@ class StatusFragment : Fragment() {
             return
         }
 
+        val options = arrayOf(
+            "⚡  1 anuncio (30 s)  →  6 horas",
+            "⭐  2 anuncios (Vignette + DirectLink)  →  12 horas",
+        )
+        MaterialAlertDialogBuilder(act)
+            .setTitle("Activar MediaFlow")
+            .setItems(options) { _, which ->
+                if (which == 0) {
+                    runSingleAdActivation(svc)
+                } else {
+                    runDoubleAdActivation(svc)
+                }
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun runSingleAdActivation(svc: ProxyService?) {
+        val act = activity ?: return
         binding.btnToggle.isEnabled = false
         binding.btnToggle.text = "Cargando anuncio…"
 
@@ -204,7 +319,11 @@ class StatusFragment : Fragment() {
         }
 
         val onAdSuccess = {
-            AdSessionManager.grantSession(act)
+            AdSessionManager.grantSession(
+                act,
+                AdSessionManager.BASE_SESSION_DURATION_MS,
+                AdSessionManager.FORMAT_VIGNETTE,
+            )
             resetButton()
             showActivatedDialogOnNextRunning = true
             startProxyNow(svc)
@@ -228,12 +347,71 @@ class StatusFragment : Fragment() {
             } else {
                 MonetagAds.showRequiredAdThenRun(
                     activity = act,
-                    title = "Activar sesión de 12 h",
+                    title = "Activar sesión de 6 h",
+                    useDirectLink = false,
+                    continueLabel = "✓ Activar 6 horas",
                     onSuccess = onAdSuccess,
                     onFailed = onAdFailed,
                 )
             }
         }
+    }
+
+    private fun runDoubleAdActivation(svc: ProxyService?) {
+        val act = activity ?: return
+        binding.btnToggle.isEnabled = false
+        binding.btnToggle.text = "Cargando anuncio…"
+
+        val resetButton = {
+            if (_binding != null) {
+                binding.btnToggle.isEnabled = true
+                if (!vm.isRunning.value) {
+                    binding.btnToggle.text = "Activar MediaFlow"
+                }
+            }
+        }
+
+        MonetagAds.showDoubleAdThenRun(
+            activity = act,
+            onCompleteBoth = {
+                AdSessionManager.grantSession(
+                    act,
+                    AdSessionManager.MAX_SESSION_DURATION_MS,
+                    AdSessionManager.FORMAT_DIRECTLINK,
+                )
+                resetButton()
+                showActivatedDialogOnNextRunning = true
+                startProxyNow(svc)
+            },
+            onCompleteFirstOnly = {
+                // Keep the 6 hours earned from the first completed ad so users aren't penalized.
+                AdSessionManager.grantSession(
+                    act,
+                    AdSessionManager.BASE_SESSION_DURATION_MS,
+                    AdSessionManager.FORMAT_VIGNETTE,
+                )
+                resetButton()
+                if (isAdded) {
+                    Toast.makeText(
+                        requireContext(),
+                        "Completaste el 1er anuncio: MediaFlow activado por 6 horas.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                showActivatedDialogOnNextRunning = true
+                startProxyNow(svc)
+            },
+            onFailed = {
+                resetButton()
+                if (isAdded) {
+                    Toast.makeText(
+                        requireContext(),
+                        "No se activó: completa el anuncio (desactiva bloqueadores/DNS si los usas).",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            },
+        )
     }
 
     private fun startProxyNow(svc: ProxyService?) {

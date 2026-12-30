@@ -130,6 +130,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var downloadJob: Job? = null
+    private var pendingMandatoryUpdate: UpdateChecker.UpdateInfo? = null
+    private var updateDialog: androidx.appcompat.app.AlertDialog? = null
+    private var isDownloadingUpdate = false
 
     private fun checkForUpdatesOnOpen() {
         lifecycleScope.launch {
@@ -139,58 +142,102 @@ class MainActivity : AppCompatActivity() {
     }
 
     internal fun showUpdateDialog(info: UpdateChecker.UpdateInfo) {
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Actualización disponible — v${info.version}")
-            .setMessage("Hay una nueva versión de MediaFlow Local disponible. ¿Deseas descargarla e instalarla ahora?")
-            .setPositiveButton("Descargar e instalar") { _, _ -> startUpdateDownload(info.downloadUrl) }
-            .setNegativeButton("Más tarde", null)
-            .show()
+        pendingMandatoryUpdate = info
+        try { proxyService?.stopProxy() } catch (_: Throwable) {}
+        if (updateDialog?.isShowing == true || isDownloadingUpdate) return
+
+        val dlg = MaterialAlertDialogBuilder(this)
+            .setTitle("Actualización obligatoria — v${info.version}")
+            .setMessage(
+                "Para seguir usando MediaFlow Local debes actualizar a la versión v${info.version}."
+            )
+            .setCancelable(false)
+            .setPositiveButton("Actualizar ahora") { d, _ ->
+                d.dismiss()
+                updateDialog = null
+                startUpdateDownload(info)
+            }
+            .setNeutralButton("Abrir en GitHub") { _, _ ->
+                try {
+                    startActivity(
+                        Intent(
+                            Intent.ACTION_VIEW,
+                            android.net.Uri.parse("https://github.com/01xKeven/mediaflow-local-android/releases/latest"),
+                        )
+                    )
+                } catch (_: Throwable) {}
+                updateDialog = null
+            }
+            .create()
+        dlg.setCanceledOnTouchOutside(false)
+        updateDialog = dlg
+        dlg.show()
     }
 
-    private fun startUpdateDownload(url: String) {
+    private fun startUpdateDownload(info: UpdateChecker.UpdateInfo) {
         if (!UpdateInstaller.canInstall(this)) {
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Permitir instalación")
+            val permDlg = MaterialAlertDialogBuilder(this)
+                .setTitle("Permiso obligatorio")
                 .setMessage(
-                    "Para instalar actualizaciones, activa \"Instalar apps desconocidas\" para MediaFlow Local " +
-                        "en los ajustes del sistema y vuelve a intentarlo."
+                    "Para instalar la actualización obligatoria, activa \"Instalar apps desconocidas\" " +
+                        "para MediaFlow Local y vuelve a la app."
                 )
+                .setCancelable(false)
                 .setPositiveButton("Abrir ajustes") { _, _ ->
+                    updateDialog = null
                     UpdateInstaller.requestInstallPermission(this)
                 }
-                .setNegativeButton("Cancelar", null)
-                .show()
+                .create()
+            permDlg.setCanceledOnTouchOutside(false)
+            updateDialog = permDlg
+            permDlg.show()
             return
         }
 
+        isDownloadingUpdate = true
         val progressView = android.widget.TextView(this).apply {
             setPadding(64, 32, 64, 32)
             text = "0%"
             textSize = 16f
         }
         val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle("Descargando actualización…")
+            .setTitle("Descargando actualización v${info.version}…")
             .setView(progressView)
             .setCancelable(false)
-            .setNegativeButton("Cancelar") { _, _ -> downloadJob?.cancel() }
-            .show()
+            .create()
+        dialog.setCanceledOnTouchOutside(false)
+        updateDialog = dialog
+        dialog.show()
 
         downloadJob = lifecycleScope.launch {
-            val file = UpdateInstaller.download(this@MainActivity, url) { pct ->
+            val file = UpdateInstaller.download(this@MainActivity, info.downloadUrl) { pct ->
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                     progressView.text = "$pct%"
                 }
             }
-            dialog.dismiss()
+            isDownloadingUpdate = false
+            try { dialog.dismiss() } catch (_: Throwable) {}
+            updateDialog = null
             if (file != null) {
                 UpdateInstaller.install(this@MainActivity, file)
             } else {
                 android.widget.Toast.makeText(
                     this@MainActivity,
-                    "Error al descargar — revisa tu conexión.",
+                    "Error al descargar — revisa tu conexión e inténtalo de nuevo.",
                     android.widget.Toast.LENGTH_LONG
                 ).show()
+                if (!isFinishing && !isDestroyed) {
+                    showUpdateDialog(info)
+                }
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val info = pendingMandatoryUpdate
+        if (info != null && updateDialog?.isShowing != true && !isDownloadingUpdate) {
+            showUpdateDialog(info)
         }
     }
 

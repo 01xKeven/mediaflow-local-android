@@ -128,6 +128,16 @@
                         style="@style/Widget.Material3.Button" />
 
                     <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_extend_session"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="+6 h viendo un anuncio (máx. 12 h)"
+                        android:visibility="gone"
+                        app:cornerRadius="12dp"
+                        style="@style/Widget.Material3.Button.TonalButton" />
+
+                    <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_open_browser"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
