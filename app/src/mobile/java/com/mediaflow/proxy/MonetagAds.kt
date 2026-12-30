@@ -32,6 +32,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -622,7 +623,13 @@ object MonetagAds {
             text = "Se abrirá el anuncio en tu navegador.\n" +
                 "Quédate ahí al menos $REQUIRED_WAIT_SECONDS s y vuelve a MediaFlow Local."
             textSize = 15f
-            setTextColor(Color.parseColor("#374151"))
+            setTextColor(
+                MaterialColors.getColor(
+                    activity,
+                    com.google.android.material.R.attr.colorOnSurface,
+                    Color.WHITE,
+                )
+            )
             setPadding(64, 32, 64, 16)
         }
 
