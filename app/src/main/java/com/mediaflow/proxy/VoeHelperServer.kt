@@ -645,14 +645,14 @@ class VoeHelperServer(private val onLog: (String) -> Unit) {
         }
 
         var metaResult = fetchMegaMetaCached(parsed.fileId, keys.aesKey, forceRefresh = false)
-        var meta = metaResult.meta
-        if (meta == null) {
+        val initialMeta = metaResult.meta
+        if (initialMeta == null) {
             onLog("ERROR voe_helper: MEGA ${parsed.fileId} -> ${metaResult.errorCode} ${metaResult.errorMsg}")
             sendText(socket, metaResult.errorCode, metaResult.errorReason, metaResult.errorMsg)
             return
         }
 
-        val size = meta.size
+        val size = initialMeta.size
         if (size <= 0L) {
             sendText(socket, 502, "Bad Gateway", "MEGA returned empty file size")
             return
@@ -689,7 +689,7 @@ class VoeHelperServer(private val onLog: (String) -> Unit) {
             val statusLine = if (isPartial) "HTTP/1.1 206 Partial Content" else "HTTP/1.1 200 OK"
             val hdr = buildString {
                 append(statusLine).append("\r\n")
-                append("Content-Type: ").append(meta.contentType).append("\r\n")
+                append("Content-Type: ").append(initialMeta.contentType).append("\r\n")
                 append("Accept-Ranges: bytes\r\n")
                 if (isPartial) {
                     append("Content-Range: bytes ").append(start).append('-').append(end).append('/').append(size).append("\r\n")
@@ -703,6 +703,7 @@ class VoeHelperServer(private val onLog: (String) -> Unit) {
             return
         }
 
+        var currentMeta = initialMeta
         val alignedStart = (start / 16L) * 16L
         var conn: HttpURLConnection? = null
         try {
@@ -710,7 +711,7 @@ class VoeHelperServer(private val onLog: (String) -> Unit) {
             var upstreamCode = 0
             while (attempt < 2) {
                 conn?.disconnect()
-                val c = URL(meta!!.cdnUrl).openConnection() as HttpURLConnection
+                val c = URL(currentMeta.cdnUrl).openConnection() as HttpURLConnection
                 c.instanceFollowRedirects = true
                 c.connectTimeout = 12_000
                 c.readTimeout = 25_000
@@ -722,11 +723,12 @@ class VoeHelperServer(private val onLog: (String) -> Unit) {
                 if (upstreamCode in listOf(403, 404, 410) && attempt == 0) {
                     megaCache.remove(parsed.fileId)
                     metaResult = fetchMegaMetaCached(parsed.fileId, keys.aesKey, forceRefresh = true)
-                    meta = metaResult.meta
-                    if (meta == null) {
+                    val refreshed = metaResult.meta
+                    if (refreshed == null) {
                         sendText(socket, metaResult.errorCode, metaResult.errorReason, metaResult.errorMsg)
                         return
                     }
+                    currentMeta = refreshed
                     attempt++
                     continue
                 }
@@ -754,11 +756,12 @@ class VoeHelperServer(private val onLog: (String) -> Unit) {
             val cipher = Cipher.getInstance("AES/CTR/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keys.aesKey, "AES"), IvParameterSpec(iv))
 
+            val activeMeta = currentMeta
             val out = socket.getOutputStream()
             val statusLine = if (isPartial) "HTTP/1.1 206 Partial Content" else "HTTP/1.1 200 OK"
             val hdr = buildString {
                 append(statusLine).append("\r\n")
-                append("Content-Type: ").append(meta!!.contentType).append("\r\n")
+                append("Content-Type: ").append(activeMeta.contentType).append("\r\n")
                 append("Accept-Ranges: bytes\r\n")
                 if (isPartial) {
                     append("Content-Range: bytes ").append(start).append('-').append(end).append('/').append(size).append("\r\n")
@@ -771,7 +774,7 @@ class VoeHelperServer(private val onLog: (String) -> Unit) {
             out.flush()
 
             if (start == 0L) {
-                onLog("INFO voe_helper: MEGA OK -> ${meta!!.filename.ifEmpty { parsed.fileId }} (${size / 1_048_576L} MB)")
+                onLog("INFO voe_helper: MEGA OK -> ${activeMeta.filename.ifEmpty { parsed.fileId }} (${size / 1_048_576L} MB)")
             }
 
             val input = conn!!.inputStream
