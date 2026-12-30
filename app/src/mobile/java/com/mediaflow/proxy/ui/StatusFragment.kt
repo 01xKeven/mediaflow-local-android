@@ -288,8 +288,8 @@ class StatusFragment : Fragment() {
         }
 
         val options = arrayOf(
-            "⚡  1 anuncio (30 s)  →  6 horas",
-            "⭐  2 anuncios (Vignette + DirectLink)  →  12 horas",
+            "1 anuncio - 6 horas",
+            "2 anuncios - 12 horas",
         )
         MaterialAlertDialogBuilder(act)
             .setTitle("Activar MediaFlow")

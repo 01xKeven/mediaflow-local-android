@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -25,7 +26,13 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.util.concurrent.atomic.AtomicBoolean
 
 object MonetagAds {
@@ -235,10 +242,10 @@ object MonetagAds {
     }
 
     /**
-     * Shows a required fullscreen Monetag ad gate inside the app:
-     * - Vignette (zone 12557532) when [useDirectLink] is false
-     * - DirectLink / SmartLink (zone 12601001) when [useDirectLink] is true
-     * Enforces a 30-second countdown after load and blocks bypass on AdBlock/DNS errors.
+     * Shows a required fullscreen Monetag ad gate:
+     * - Vignette (zone 12557532) inside an in-app WebView when [useDirectLink] is false
+     * - DirectLink / SmartLink (zone 12601001) in the external browser when [useDirectLink] is true
+     * Enforces a 30-second wait so Monetag counts real impressions cleanly.
      */
     @SuppressLint("JavascriptInterface")
     fun showRequiredAdThenRun(
@@ -251,6 +258,16 @@ object MonetagAds {
     ) {
         if (activity.isFinishing || activity.isDestroyed) {
             onFailed()
+            return
+        }
+
+        if (useDirectLink) {
+            showDirectLinkInBrowser(
+                activity = activity,
+                title = title,
+                onSuccess = onSuccess,
+                onFailed = onFailed,
+            )
             return
         }
 
@@ -548,9 +565,149 @@ object MonetagAds {
     }
 
     /**
-     * Two-step in-app ad flow:
-     * 1) Vignette (12557532) — 30s
-     * 2) DirectLink / SmartLink (12601001) — 30s
+     * Opens the Monetag DirectLink (zone 12601001) in the user's real browser so JS anti-fraud
+     * checks and hidden POST redirect forms complete properly instead of rendering blank in WebView.
+     * Tracks actual time spent outside the app via [LifecycleEventObserver] and requires 30 s.
+     */
+    fun showDirectLinkInBrowser(
+        activity: Activity,
+        title: String,
+        onSuccess: () -> Unit,
+        onFailed: () -> Unit,
+    ) {
+        if (activity.isFinishing || activity.isDestroyed) {
+            onFailed()
+            return
+        }
+
+        val requiredMs = REQUIRED_WAIT_SECONDS * 1000L
+        val completed = AtomicBoolean(false)
+        val waitingForBrowser = AtomicBoolean(false)
+        var pauseStartedAt = 0L
+        var accumulatedAwayMs = 0L
+        val lifecycleOwner = activity as? LifecycleOwner
+        var dialogRef: AlertDialog? = null
+        var observerRef: LifecycleEventObserver? = null
+
+        val cleanup = {
+            observerRef?.let { obs ->
+                lifecycleOwner?.lifecycle?.removeObserver(obs)
+            }
+            observerRef = null
+            try {
+                dialogRef?.dismiss()
+            } catch (_: Throwable) {}
+            dialogRef = null
+        }
+
+        val finishSuccess = {
+            if (completed.compareAndSet(false, true)) {
+                cleanup()
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    onSuccess()
+                }
+            }
+        }
+
+        val finishFailed = {
+            if (completed.compareAndSet(false, true)) {
+                cleanup()
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    onFailed()
+                }
+            }
+        }
+
+        val tvMessage = TextView(activity).apply {
+            text = "Se abrirá el anuncio en tu navegador.\n" +
+                "Quédate ahí al menos $REQUIRED_WAIT_SECONDS s y vuelve a MediaFlow Local."
+            textSize = 15f
+            setTextColor(Color.parseColor("#374151"))
+            setPadding(64, 32, 64, 16)
+        }
+
+        val dialog = MaterialAlertDialogBuilder(activity)
+            .setTitle(title)
+            .setView(tvMessage)
+            .setCancelable(false)
+            .setPositiveButton("Abrir anuncio", null)
+            .setNegativeButton("Cancelar") { _, _ -> finishFailed() }
+            .create()
+        dialog.setCanceledOnTouchOutside(false)
+        dialogRef = dialog
+
+        val openBrowser = {
+            try {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(DIRECT_LINK_URL)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                waitingForBrowser.set(true)
+                pauseStartedAt = SystemClock.elapsedRealtime()
+                tvMessage.text = "Esperando en el navegador…\n" +
+                    "Vuelve a MediaFlow Local cuando cumplas los $REQUIRED_WAIT_SECONDS s."
+                activity.startActivity(intent)
+            } catch (_: Throwable) {
+                Toast.makeText(
+                    activity,
+                    "No se pudo abrir el navegador para mostrar el anuncio.",
+                    Toast.LENGTH_LONG,
+                ).show()
+                finishFailed()
+            }
+        }
+
+        val observer = LifecycleEventObserver { _, event ->
+            if (completed.get() || !waitingForBrowser.get()) return@LifecycleEventObserver
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    if (pauseStartedAt == 0L) {
+                        pauseStartedAt = SystemClock.elapsedRealtime()
+                    }
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    if (pauseStartedAt > 0L) {
+                        accumulatedAwayMs += (SystemClock.elapsedRealtime() - pauseStartedAt)
+                            .coerceAtLeast(0L)
+                        pauseStartedAt = 0L
+                    }
+                    if (accumulatedAwayMs >= requiredMs) {
+                        mainHandler.post { finishSuccess() }
+                    } else {
+                        val doneSec = (accumulatedAwayMs / 1000L).toInt()
+                        val leftSec = ((requiredMs - accumulatedAwayMs + 999L) / 1000L).toInt()
+                        tvMessage.text = "Estuviste $doneSec s en el navegador.\n" +
+                            "Te faltan $leftSec s — vuelve a abrir el anuncio y completa los $REQUIRED_WAIT_SECONDS s."
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.text = "Volver a abrir anuncio"
+                    }
+                }
+                else -> Unit
+            }
+        }
+        observerRef = observer
+        lifecycleOwner?.lifecycle?.addObserver(observer)
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                openBrowser()
+            }
+        }
+        dialog.setOnDismissListener {
+            if (!completed.get()) {
+                finishFailed()
+            }
+        }
+
+        try {
+            dialog.show()
+        } catch (_: Throwable) {
+            finishFailed()
+        }
+    }
+
+    /**
+     * Two-step ad flow:
+     * 1) Vignette (12557532) — 30s in-app WebView
+     * 2) DirectLink / SmartLink (12601001) — 30s in external browser
      * If step 1 finishes and step 2 is cancelled/fails, [onCompleteFirstOnly] fires so the user
      * still receives the 6-hour base session.
      */
