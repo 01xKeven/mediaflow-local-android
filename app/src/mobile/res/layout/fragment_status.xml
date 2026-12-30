@@ -113,7 +113,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:text="Pulsa el botón para activar MediaFlow en toda tu red Wi-Fi de casa."
+                        android:text="Pulsa Activar MediaFlow para iniciar la conexión."
                         android:textAppearance="?attr/textAppearanceBodySmall"
                         android:textColor="?attr/colorOnSurfaceVariant" />
 

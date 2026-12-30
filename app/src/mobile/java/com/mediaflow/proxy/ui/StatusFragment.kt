@@ -240,7 +240,7 @@ class StatusFragment : Fragment() {
                 }
             }
         } else {
-            "Elige 1 anuncio (6 h) o 2 anuncios (12 h) para activar MediaFlow."
+            "Pulsa Activar MediaFlow para iniciar la conexión."
         }
     }
 
