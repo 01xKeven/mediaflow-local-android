@@ -89,7 +89,8 @@ class TunnelManager(
             try { binary.setExecutable(true) } catch (_: Exception) {}
         }
 
-        onLog("tunnel: Iniciando túnel público Cloudflare para http://127.0.0.1:$port …")
+        val tunnelPort = port + 1
+        onLog("tunnel: Iniciando túnel público Cloudflare para http://127.0.0.1:$tunnelPort …")
         try {
             val certFile = ensureCaBundle()
             val pb = ProcessBuilder(
@@ -97,7 +98,7 @@ class TunnelManager(
                 "tunnel",
                 "--no-autoupdate",
                 "--protocol", "http2",
-                "--url", "http://127.0.0.1:$port"
+                "--url", "http://127.0.0.1:$tunnelPort"
             )
             pb.redirectErrorStream(true)
             pb.environment()["HOME"] = context.filesDir.absolutePath

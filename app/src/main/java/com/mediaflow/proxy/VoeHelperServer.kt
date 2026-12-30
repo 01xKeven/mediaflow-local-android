@@ -2,9 +2,9 @@ package com.mediaflow.proxy
 
 import android.util.Base64
 import org.json.JSONObject
-import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.io.InputStreamReader
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.ServerSocket
 import java.net.Socket
@@ -32,6 +32,8 @@ import javax.crypto.spec.SecretKeySpec
  * Endpoints:
  *   GET /voe?d=<embed_url>&api_password=<password>
  *   GET|HEAD /mega?d=<mega_url>&api_password=<password>
+ *   *  /* -> transparent streaming reverse-proxy to MediaFlow Proxy Light on 127.0.0.1:<proxyPort>
+ *            (injects X-MediaFlow-Mega: 1 on /health so Cloudflare tunnel clients auto-detect /mega)
  */
 class VoeHelperServer(private val onLog: (String) -> Unit) {
 
@@ -97,19 +99,28 @@ class VoeHelperServer(private val onLog: (String) -> Unit) {
 
     private fun handleClient(socket: Socket) {
         socket.use { s ->
-            s.soTimeout = 25_000
+            s.soTimeout = 60_000
             try {
-                val reader = BufferedReader(InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8))
-                val requestLine = reader.readLine() ?: return
+                val input = s.getInputStream()
+                val requestLine = readAsciiLine(input) ?: return
+                val reqHeaders = ArrayList<Pair<String, String>>()
                 var hostHeader = "127.0.0.1:${proxyPort + 1}"
                 var rangeHeader: String? = null
+                var contentLength = -1L
                 while (true) {
-                    val line = reader.readLine() ?: break
+                    val line = readAsciiLine(input) ?: break
                     if (line.isEmpty()) break
-                    if (line.startsWith("Host:", ignoreCase = true)) {
-                        hostHeader = line.substring(5).trim()
-                    } else if (line.startsWith("Range:", ignoreCase = true)) {
-                        rangeHeader = line.substring(6).trim()
+                    val colon = line.indexOf(':')
+                    if (colon <= 0) continue
+                    val name = line.substring(0, colon).trim()
+                    val value = line.substring(colon + 1).trim()
+                    reqHeaders.add(name to value)
+                    if (name.equals("Host", ignoreCase = true)) {
+                        hostHeader = value
+                    } else if (name.equals("Range", ignoreCase = true)) {
+                        rangeHeader = value
+                    } else if (name.equals("Content-Length", ignoreCase = true)) {
+                        contentLength = value.toLongOrNull() ?: -1L
                     }
                 }
 
@@ -124,16 +135,12 @@ class VoeHelperServer(private val onLog: (String) -> Unit) {
                 val path = if (qIdx >= 0) rawTarget.substring(0, qIdx) else rawTarget
                 val query = if (qIdx >= 0) parseQuery(rawTarget.substring(qIdx + 1)) else emptyMap()
 
-                if (path == "/health") {
-                    sendText(s, 200, "OK", "ok")
-                    return
-                }
                 if (path == "/mega") {
                     handleMegaRequest(s, method, query, rangeHeader)
                     return
                 }
                 if (path != "/voe") {
-                    sendText(s, 404, "Not Found", "Not found")
+                    forwardToProxy(s, method, rawTarget, reqHeaders, contentLength, input, isHealth = (path == "/health"))
                     return
                 }
 
@@ -547,6 +554,120 @@ class VoeHelperServer(private val onLog: (String) -> Unit) {
         out.write(resp.toByteArray(StandardCharsets.UTF_8))
         out.write(bytes)
         out.flush()
+    }
+
+    private fun readAsciiLine(input: InputStream): String? {
+        val buf = ByteArrayOutputStream(128)
+        var gotAny = false
+        while (buf.size() < 32_768) {
+            val b = input.read()
+            if (b == -1) return if (gotAny) buf.toString("ISO-8859-1") else null
+            gotAny = true
+            if (b == '\n'.code) break
+            if (b != '\r'.code) buf.write(b)
+        }
+        return buf.toString("ISO-8859-1")
+    }
+
+    private fun forwardToProxy(
+        socket: Socket,
+        method: String,
+        rawTarget: String,
+        reqHeaders: List<Pair<String, String>>,
+        contentLength: Long,
+        clientInput: InputStream,
+        isHealth: Boolean,
+    ) {
+        if (!rawTarget.startsWith("/")) {
+            sendText(socket, 400, "Bad Request", "Invalid target")
+            return
+        }
+        val targetUrl = "http://127.0.0.1:$proxyPort$rawTarget"
+        var conn: HttpURLConnection? = null
+        var headersSent = false
+        try {
+            val c = URL(targetUrl).openConnection() as HttpURLConnection
+            conn = c
+            c.useCaches = false
+            c.instanceFollowRedirects = false
+            c.connectTimeout = 10_000
+            c.readTimeout = 45_000
+            c.requestMethod = method
+
+            for ((name, value) in reqHeaders) {
+                val low = name.lowercase()
+                if (low in HOP_BY_HOP_HEADERS || low == "host" || low == "accept-encoding" || low == "content-length") continue
+                c.addRequestProperty(name, value)
+            }
+            c.setRequestProperty("Accept-Encoding", "identity")
+
+            val hasBody = contentLength > 0L && method in BODY_METHODS
+            if (hasBody) {
+                c.doOutput = true
+                c.setFixedLengthStreamingMode(contentLength)
+                c.outputStream.use { out ->
+                    val buf = ByteArray(16 * 1024)
+                    var left = contentLength
+                    while (left > 0L) {
+                        val toRead = minOf(buf.size.toLong(), left).toInt()
+                        val read = clientInput.read(buf, 0, toRead)
+                        if (read <= 0) break
+                        out.write(buf, 0, read)
+                        left -= read.toLong()
+                    }
+                    out.flush()
+                }
+            }
+
+            val code = c.responseCode
+            val reason = c.responseMessage?.takeIf { it.isNotBlank() } ?: "OK"
+            val hdr = StringBuilder()
+            hdr.append("HTTP/1.1 ").append(code).append(' ').append(reason).append("\r\n")
+            for ((key, values) in c.headerFields) {
+                if (key == null) continue
+                val low = key.lowercase()
+                if (low in HOP_BY_HOP_HEADERS) continue
+                if (isHealth && low == "x-mediaflow-mega") continue
+                for (v in values) {
+                    hdr.append(key).append(": ").append(v).append("\r\n")
+                }
+            }
+            if (isHealth) {
+                hdr.append("X-MediaFlow-Mega: 1\r\n")
+            }
+            hdr.append("Connection: close\r\n\r\n")
+
+            val out = socket.getOutputStream()
+            out.write(hdr.toString().toByteArray(StandardCharsets.ISO_8859_1))
+            headersSent = true
+
+            val noBody = method == "HEAD" || code == 204 || code == 304 || code in 100..199
+            if (!noBody) {
+                val upIn = if (code >= 400) c.errorStream else try { c.inputStream } catch (_: Exception) { c.errorStream }
+                if (upIn != null) {
+                    upIn.use { stream ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = stream.read(buf)
+                            if (read <= 0) break
+                            out.write(buf, 0, read)
+                        }
+                    }
+                }
+            }
+            out.flush()
+        } catch (_: IOException) {
+            // Client disconnected or upstream closed mid-stream.
+            if (!headersSent) {
+                try { sendText(socket, 502, "Bad Gateway", "Local MediaFlow proxy unreachable") } catch (_: Exception) {}
+            }
+        } catch (e: Exception) {
+            if (!headersSent) {
+                try { sendText(socket, 502, "Bad Gateway", "Proxy error: ${e.message}") } catch (_: Exception) {}
+            }
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) {}
+        }
     }
 
     private fun parseQuery(qs: String): Map<String, String> {
@@ -976,6 +1097,11 @@ class VoeHelperServer(private val onLog: (String) -> Unit) {
 
     companion object {
         private const val MEGA_META_TTL_MS = 25L * 60L * 1000L
+        private val HOP_BY_HOP_HEADERS = setOf(
+            "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
+            "te", "trailer", "trailers", "transfer-encoding", "upgrade",
+        )
+        private val BODY_METHODS = setOf("POST", "PUT", "PATCH")
         private const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
         private val MEGA_PATH_RE = Regex("""mega\.(?:nz|co\.nz)/(?:file|embed)/([A-Za-z0-9_-]+)#([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
