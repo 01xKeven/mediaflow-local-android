@@ -30,6 +30,7 @@ import com.mediaflow.proxy.MainActivity
 import com.mediaflow.proxy.MonetagAds
 import com.mediaflow.proxy.NetworkUtils
 import com.mediaflow.proxy.ProxyService
+import com.mediaflow.proxy.R
 import com.mediaflow.proxy.StartIoAds
 import com.mediaflow.proxy.databinding.FragmentStatusBinding
 import kotlinx.coroutines.flow.combine
@@ -287,21 +288,24 @@ class StatusFragment : Fragment() {
             return
         }
 
-        val options = arrayOf(
-            "1 anuncio - 6 horas",
-            "2 anuncios - 12 horas",
-        )
-        MaterialAlertDialogBuilder(act)
-            .setTitle("Activar MediaFlow")
-            .setItems(options) { _, which ->
-                if (which == 0) {
-                    runSingleAdActivation(svc)
-                } else {
-                    runDoubleAdActivation(svc)
-                }
-            }
-            .setNegativeButton("Cancelar", null)
-            .show()
+        val dialogView = layoutInflater.inflate(R.layout.dialog_activate_mediaflow, null)
+        val dialog = MaterialAlertDialogBuilder(act)
+            .setView(dialogView)
+            .create()
+
+        dialogView.findViewById<View>(R.id.card_option_6h).setOnClickListener {
+            dialog.dismiss()
+            runSingleAdActivation(svc)
+        }
+        dialogView.findViewById<View>(R.id.card_option_12h).setOnClickListener {
+            dialog.dismiss()
+            runDoubleAdActivation(svc)
+        }
+        dialogView.findViewById<View>(R.id.btn_cancel_activate).setOnClickListener {
+            dialog.dismiss()
+        }
+
+        dialog.show()
     }
 
     private fun runSingleAdActivation(svc: ProxyService?) {

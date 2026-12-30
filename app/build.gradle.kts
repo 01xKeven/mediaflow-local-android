@@ -22,8 +22,8 @@ android {
         applicationId = "com.mediaflow.proxy"
         minSdk = 21
         targetSdk = 35
-        versionCode = 15
-        versionName = "1.1.12"
+        versionCode = 16
+        versionName = "1.1.13"
     }
 
     // Two product flavors — mobile (Material 3 phone/tablet UI) and tv

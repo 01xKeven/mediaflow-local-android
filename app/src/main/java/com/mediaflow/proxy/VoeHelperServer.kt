@@ -3,6 +3,7 @@ package com.mediaflow.proxy
 import android.util.Base64
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.IOException
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.ServerSocket
@@ -16,15 +17,21 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import javax.crypto.Cipher
 import javax.crypto.Mac
+import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Lightweight local HTTP helper running on (proxyPort + 1) that resolves Voe embeds
- * (including JS redirects + Altcha PBKDF2/SHA-256 anti-bot challenges) directly on the
- * user's phone using their home IP, then 302-redirects Stremio to MediaFlow Proxy Light.
+ * Lightweight local HTTP helper running on (proxyPort + 1) that:
+ * 1) Resolves Voe embeds (including JS redirects + Altcha anti-bot challenges) directly on the
+ *    user's phone using their home IP, then 302-redirects Stremio to MediaFlow Proxy Light.
+ * 2) Decrypts MEGA CDN streams (AES-128-CTR) on the fly with HTTP Range support so Stremio can
+ *    play and seek MEGA files directly, replicating Balandro's local megaserver.
  *
- * Endpoint: GET /voe?d=<embed_url>&api_password=<password>
+ * Endpoints:
+ *   GET /voe?d=<embed_url>&api_password=<password>
+ *   GET|HEAD /mega?d=<mega_url>&api_password=<password>
  */
 class VoeHelperServer(private val onLog: (String) -> Unit) {
 
@@ -45,6 +52,16 @@ class VoeHelperServer(private val onLog: (String) -> Unit) {
     private val cache = ConcurrentHashMap<String, CacheEntry>()
     private val locks = ConcurrentHashMap<String, Any>()
 
+    private data class MegaMeta(
+        val cdnUrl: String,
+        val size: Long,
+        val contentType: String,
+        val filename: String,
+        val expiresAt: Long,
+    )
+    private val megaCache = ConcurrentHashMap<String, MegaMeta>()
+    private val megaLocks = ConcurrentHashMap<String, Any>()
+
     fun start(proxyPort: Int, apiPassword: String) {
         stop()
         this.proxyPort = proxyPort
@@ -54,7 +71,7 @@ class VoeHelperServer(private val onLog: (String) -> Unit) {
             val ss = ServerSocket(helperPort)
             serverSocket = ss
             running = true
-            onLog("INFO voe_helper: Resolvedor Voe+Altcha activo en 0.0.0.0:$helperPort")
+            onLog("INFO voe_helper: Helper activo (Voe+Altcha, MEGA) en 0.0.0.0:$helperPort")
             executor.submit {
                 while (running && !ss.isClosed) {
                     try {
@@ -75,6 +92,7 @@ class VoeHelperServer(private val onLog: (String) -> Unit) {
         try { serverSocket?.close() } catch (_: Exception) {}
         serverSocket = null
         cache.clear()
+        megaCache.clear()
     }
 
     private fun handleClient(socket: Socket) {
@@ -84,11 +102,14 @@ class VoeHelperServer(private val onLog: (String) -> Unit) {
                 val reader = BufferedReader(InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8))
                 val requestLine = reader.readLine() ?: return
                 var hostHeader = "127.0.0.1:${proxyPort + 1}"
+                var rangeHeader: String? = null
                 while (true) {
                     val line = reader.readLine() ?: break
                     if (line.isEmpty()) break
                     if (line.startsWith("Host:", ignoreCase = true)) {
                         hostHeader = line.substring(5).trim()
+                    } else if (line.startsWith("Range:", ignoreCase = true)) {
+                        rangeHeader = line.substring(6).trim()
                     }
                 }
 
@@ -97,6 +118,7 @@ class VoeHelperServer(private val onLog: (String) -> Unit) {
                     sendText(s, 400, "Bad Request", "Bad request")
                     return
                 }
+                val method = parts[0].uppercase()
                 val rawTarget = parts[1]
                 val qIdx = rawTarget.indexOf('?')
                 val path = if (qIdx >= 0) rawTarget.substring(0, qIdx) else rawTarget
@@ -104,6 +126,10 @@ class VoeHelperServer(private val onLog: (String) -> Unit) {
 
                 if (path == "/health") {
                     sendText(s, 200, "OK", "ok")
+                    return
+                }
+                if (path == "/mega") {
+                    handleMegaRequest(s, method, query, rangeHeader)
                     return
                 }
                 if (path != "/voe") {
@@ -582,9 +608,376 @@ class VoeHelperServer(private val onLog: (String) -> Unit) {
         return true
     }
 
+    private data class MegaLink(val fileId: String, val keyB64: String)
+    private data class MegaKeys(val aesKey: ByteArray, val nonce8: ByteArray)
+    private data class MegaMetaResult(
+        val meta: MegaMeta? = null,
+        val errorCode: Int = 502,
+        val errorReason: String = "Bad Gateway",
+        val errorMsg: String = "MEGA metadata error",
+    )
+
+    private fun handleMegaRequest(
+        socket: Socket,
+        method: String,
+        query: Map<String, String>,
+        rangeHeader: String?,
+    ) {
+        if (method != "GET" && method != "HEAD") {
+            sendText(socket, 405, "Method Not Allowed", "Only GET and HEAD are supported")
+            return
+        }
+        val pw = query["api_password"] ?: ""
+        if (pw != apiPassword) {
+            sendText(socket, 401, "Unauthorized", "Invalid api_password")
+            return
+        }
+        val rawUrl = (query["d"] ?: query["url"] ?: "").trim()
+        val parsed = parseMegaUrl(rawUrl)
+        if (parsed == null) {
+            sendText(socket, 400, "Bad Request", "Invalid or unsupported MEGA file URL")
+            return
+        }
+        val keys = deriveMegaKeys(parsed.keyB64)
+        if (keys == null) {
+            sendText(socket, 400, "Bad Request", "Invalid MEGA decryption key")
+            return
+        }
+
+        var metaResult = fetchMegaMetaCached(parsed.fileId, keys.aesKey, forceRefresh = false)
+        var meta = metaResult.meta
+        if (meta == null) {
+            onLog("ERROR voe_helper: MEGA ${parsed.fileId} -> ${metaResult.errorCode} ${metaResult.errorMsg}")
+            sendText(socket, metaResult.errorCode, metaResult.errorReason, metaResult.errorMsg)
+            return
+        }
+
+        val size = meta.size
+        if (size <= 0L) {
+            sendText(socket, 502, "Bad Gateway", "MEGA returned empty file size")
+            return
+        }
+
+        val isPartial: Boolean
+        val start: Long
+        val end: Long
+        if (!rangeHeader.isNullOrBlank()) {
+            val range = parseHttpRange(rangeHeader, size)
+            if (range == null) {
+                val out = socket.getOutputStream()
+                val resp = "HTTP/1.1 416 Range Not Satisfiable\r\n" +
+                    "Content-Range: bytes */$size\r\n" +
+                    "Accept-Ranges: bytes\r\n" +
+                    "Connection: close\r\n" +
+                    "Content-Length: 0\r\n\r\n"
+                out.write(resp.toByteArray(StandardCharsets.UTF_8))
+                out.flush()
+                return
+            }
+            isPartial = true
+            start = range.first
+            end = range.second
+        } else {
+            isPartial = false
+            start = 0L
+            end = size - 1L
+        }
+
+        val contentLength = (end - start) + 1L
+        if (method == "HEAD") {
+            val out = socket.getOutputStream()
+            val statusLine = if (isPartial) "HTTP/1.1 206 Partial Content" else "HTTP/1.1 200 OK"
+            val hdr = buildString {
+                append(statusLine).append("\r\n")
+                append("Content-Type: ").append(meta.contentType).append("\r\n")
+                append("Accept-Ranges: bytes\r\n")
+                if (isPartial) {
+                    append("Content-Range: bytes ").append(start).append('-').append(end).append('/').append(size).append("\r\n")
+                }
+                append("Content-Length: ").append(contentLength).append("\r\n")
+                append("Cache-Control: no-store\r\n")
+                append("Connection: close\r\n\r\n")
+            }
+            out.write(hdr.toByteArray(StandardCharsets.UTF_8))
+            out.flush()
+            return
+        }
+
+        val alignedStart = (start / 16L) * 16L
+        var conn: HttpURLConnection? = null
+        try {
+            var attempt = 0
+            var upstreamCode = 0
+            while (attempt < 2) {
+                conn?.disconnect()
+                val c = URL(meta!!.cdnUrl).openConnection() as HttpURLConnection
+                c.instanceFollowRedirects = true
+                c.connectTimeout = 12_000
+                c.readTimeout = 25_000
+                c.requestMethod = "GET"
+                c.setRequestProperty("User-Agent", USER_AGENT)
+                c.setRequestProperty("Range", "bytes=$alignedStart-$end")
+                upstreamCode = c.responseCode
+                conn = c
+                if (upstreamCode in listOf(403, 404, 410) && attempt == 0) {
+                    megaCache.remove(parsed.fileId)
+                    metaResult = fetchMegaMetaCached(parsed.fileId, keys.aesKey, forceRefresh = true)
+                    meta = metaResult.meta
+                    if (meta == null) {
+                        sendText(socket, metaResult.errorCode, metaResult.errorReason, metaResult.errorMsg)
+                        return
+                    }
+                    attempt++
+                    continue
+                }
+                break
+            }
+
+            if (upstreamCode == 509) {
+                onLog("ERROR voe_helper: MEGA ${parsed.fileId} -> cuota excedida (HTTP 509)")
+                sendText(socket, 509, "Bandwidth Limit Exceeded", "MEGA bandwidth quota exceeded")
+                return
+            }
+            if (upstreamCode !in 200..299) {
+                onLog("ERROR voe_helper: MEGA ${parsed.fileId} -> CDN HTTP $upstreamCode")
+                sendText(socket, 502, "Bad Gateway", "MEGA CDN returned HTTP $upstreamCode")
+                return
+            }
+
+            val upstreamStart = if (upstreamCode == 206) alignedStart else 0L
+            var skipBytes = (start - upstreamStart).coerceAtLeast(0L)
+            val blockIndex = upstreamStart / 16L
+
+            val iv = ByteArray(16)
+            System.arraycopy(keys.nonce8, 0, iv, 0, 8)
+            ByteBuffer.wrap(iv, 8, 8).putLong(blockIndex)
+            val cipher = Cipher.getInstance("AES/CTR/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keys.aesKey, "AES"), IvParameterSpec(iv))
+
+            val out = socket.getOutputStream()
+            val statusLine = if (isPartial) "HTTP/1.1 206 Partial Content" else "HTTP/1.1 200 OK"
+            val hdr = buildString {
+                append(statusLine).append("\r\n")
+                append("Content-Type: ").append(meta!!.contentType).append("\r\n")
+                append("Accept-Ranges: bytes\r\n")
+                if (isPartial) {
+                    append("Content-Range: bytes ").append(start).append('-').append(end).append('/').append(size).append("\r\n")
+                }
+                append("Content-Length: ").append(contentLength).append("\r\n")
+                append("Cache-Control: no-store\r\n")
+                append("Connection: close\r\n\r\n")
+            }
+            out.write(hdr.toByteArray(StandardCharsets.UTF_8))
+            out.flush()
+
+            if (start == 0L) {
+                onLog("INFO voe_helper: MEGA OK -> ${meta!!.filename.ifEmpty { parsed.fileId }} (${size / 1_048_576L} MB)")
+            }
+
+            val input = conn!!.inputStream
+            val inBuf = ByteArray(64 * 1024)
+            val outBuf = ByteArray(inBuf.size + 16)
+            var remaining = contentLength
+
+            while (remaining > 0L) {
+                val read = input.read(inBuf)
+                if (read <= 0) break
+                val decLen = cipher.update(inBuf, 0, read, outBuf, 0)
+                if (decLen <= 0) continue
+                var offset = 0
+                var available = decLen
+                if (skipBytes > 0L) {
+                    val drop = minOf(skipBytes, available.toLong()).toInt()
+                    offset += drop
+                    available -= drop
+                    skipBytes -= drop.toLong()
+                }
+                if (available <= 0) continue
+                val toWrite = minOf(remaining, available.toLong()).toInt()
+                out.write(outBuf, offset, toWrite)
+                remaining -= toWrite.toLong()
+            }
+            if (remaining > 0L) {
+                val tail = try { cipher.doFinal() } catch (_: Exception) { ByteArray(0) }
+                if (tail.isNotEmpty()) {
+                    var offset = 0
+                    var available = tail.size
+                    if (skipBytes > 0L) {
+                        val drop = minOf(skipBytes, available.toLong()).toInt()
+                        offset += drop
+                        available -= drop
+                    }
+                    if (available > 0) {
+                        val toWrite = minOf(remaining, available.toLong()).toInt()
+                        out.write(tail, offset, toWrite)
+                    }
+                }
+            }
+            out.flush()
+        } catch (_: IOException) {
+            // Client closed socket (seek/stop) — normal during video streaming.
+        } catch (e: Exception) {
+            onLog("ERROR voe_helper: MEGA stream ${parsed.fileId}: ${e.message}")
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) {}
+        }
+    }
+
+    private fun parseMegaUrl(rawUrl: String): MegaLink? {
+        val clean = rawUrl.trim()
+        val m = MEGA_PATH_RE.find(clean) ?: MEGA_BANG_RE.find(clean) ?: return null
+        val id = m.groupValues[1]
+        val key = m.groupValues[2]
+        if (id.length < 6 || key.length < 30) return null
+        return MegaLink(id, key)
+    }
+
+    private fun deriveMegaKeys(keyB64: String): MegaKeys? {
+        val raw = try { b64UrlDecode(keyB64) } catch (_: Exception) { return null }
+        if (raw.size != 32) return null
+        val aesKey = ByteArray(16) { i -> (raw[i].toInt() xor raw[i + 16].toInt()).toByte() }
+        val nonce8 = raw.copyOfRange(16, 24)
+        return MegaKeys(aesKey, nonce8)
+    }
+
+    private fun fetchMegaMetaCached(
+        fileId: String,
+        aesKey: ByteArray,
+        forceRefresh: Boolean,
+    ): MegaMetaResult {
+        val now = System.currentTimeMillis()
+        if (!forceRefresh) {
+            megaCache[fileId]?.let { if (it.expiresAt > now) return MegaMetaResult(meta = it) }
+        }
+        val lock = megaLocks.computeIfAbsent(fileId) { Any() }
+        synchronized(lock) {
+            if (!forceRefresh) {
+                megaCache[fileId]?.let { if (it.expiresAt > System.currentTimeMillis()) return MegaMetaResult(meta = it) }
+            }
+            var conn: HttpURLConnection? = null
+            return try {
+                conn = (URL("https://g.api.mega.co.nz/cs").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 10_000
+                    readTimeout = 12_000
+                    requestMethod = "POST"
+                    doOutput = true
+                    setRequestProperty("User-Agent", USER_AGENT)
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                val body = """[{"a":"g","g":1,"p":"$fileId"}]"""
+                conn.outputStream.use { it.write(body.toByteArray(StandardCharsets.UTF_8)) }
+                val code = conn.responseCode
+                val respText = (if (code >= 400) conn.errorStream else conn.inputStream)
+                    ?.bufferedReader(StandardCharsets.UTF_8)
+                    ?.use { it.readText() } ?: ""
+                if (code !in 200..299 || respText.isEmpty()) {
+                    return MegaMetaResult(errorCode = 502, errorReason = "Bad Gateway", errorMsg = "MEGA API HTTP $code")
+                }
+                val arr = org.json.JSONArray(respText)
+                val first = arr.opt(0)
+                if (first is Number) {
+                    val errCode = first.toInt()
+                    return when (errCode) {
+                        -17, -4 -> MegaMetaResult(errorCode = 509, errorReason = "Bandwidth Limit Exceeded", errorMsg = "MEGA quota exceeded ($errCode)")
+                        -9 -> MegaMetaResult(errorCode = 404, errorReason = "Not Found", errorMsg = "MEGA file not found (-9)")
+                        -16, -6, -13 -> MegaMetaResult(errorCode = 403, errorReason = "Forbidden", errorMsg = "MEGA access denied ($errCode)")
+                        -18 -> MegaMetaResult(errorCode = 503, errorReason = "Service Unavailable", errorMsg = "MEGA temporarily unavailable (-18)")
+                        else -> MegaMetaResult(errorCode = 502, errorReason = "Bad Gateway", errorMsg = "MEGA API error $errCode")
+                    }
+                }
+                val obj = first as? JSONObject
+                    ?: return MegaMetaResult(errorCode = 502, errorReason = "Bad Gateway", errorMsg = "Unexpected MEGA API response")
+                val cdnUrl = obj.optString("g", "")
+                val size = obj.optLong("s", 0L)
+                if (!cdnUrl.startsWith("http://", true) && !cdnUrl.startsWith("https://", true) || size <= 0L) {
+                    return MegaMetaResult(errorCode = 502, errorReason = "Bad Gateway", errorMsg = "Missing MEGA CDN URL or size")
+                }
+                val atB64 = obj.optString("at", "")
+                val filename = if (atB64.isNotEmpty()) decryptMegaFilename(atB64, aesKey) else ""
+                val contentType = mimeForFilename(filename)
+                val meta = MegaMeta(
+                    cdnUrl = cdnUrl,
+                    size = size,
+                    contentType = contentType,
+                    filename = filename,
+                    expiresAt = System.currentTimeMillis() + MEGA_META_TTL_MS,
+                )
+                megaCache[fileId] = meta
+                MegaMetaResult(meta = meta)
+            } catch (e: Exception) {
+                MegaMetaResult(errorCode = 502, errorReason = "Bad Gateway", errorMsg = "MEGA request failed: ${e.message}")
+            } finally {
+                try { conn?.disconnect() } catch (_: Exception) {}
+            }
+        }
+    }
+
+    private fun decryptMegaFilename(atB64: String, aesKey: ByteArray): String {
+        return try {
+            val enc = b64UrlDecode(atB64)
+            if (enc.isEmpty() || enc.size % 16 != 0) return ""
+            val cipher = Cipher.getInstance("AES/CBC/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(aesKey, "AES"), IvParameterSpec(ByteArray(16)))
+            val dec = cipher.doFinal(enc)
+            val txt = String(dec, StandardCharsets.UTF_8).trimEnd('\u0000')
+            if (!txt.startsWith("MEGA")) return ""
+            JSONObject(txt.substring(4)).optString("n", "")
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun mimeForFilename(filename: String): String {
+        val low = filename.lowercase()
+        return when {
+            low.endsWith(".mkv") -> "video/x-matroska"
+            low.endsWith(".webm") -> "video/webm"
+            low.endsWith(".avi") -> "video/x-msvideo"
+            low.endsWith(".mov") -> "video/quicktime"
+            else -> "video/mp4"
+        }
+    }
+
+    private fun parseHttpRange(header: String, size: Long): Pair<Long, Long>? {
+        val m = HTTP_RANGE_RE.find(header.trim()) ?: return null
+        val startStr = m.groupValues[1]
+        val endStr = m.groupValues[2]
+        return when {
+            startStr.isEmpty() && endStr.isEmpty() -> null
+            startStr.isEmpty() -> {
+                val suffix = endStr.toLongOrNull() ?: return null
+                if (suffix <= 0L) return null
+                val start = (size - suffix).coerceAtLeast(0L)
+                Pair(start, size - 1L)
+            }
+            endStr.isEmpty() -> {
+                val start = startStr.toLongOrNull() ?: return null
+                if (start >= size) return null
+                Pair(start, size - 1L)
+            }
+            else -> {
+                val start = startStr.toLongOrNull() ?: return null
+                val rawEnd = endStr.toLongOrNull() ?: return null
+                if (start >= size || start > rawEnd) return null
+                Pair(start, minOf(rawEnd, size - 1L))
+            }
+        }
+    }
+
+    private fun b64UrlDecode(raw: String): ByteArray {
+        val norm = raw.replace('-', '+').replace('_', '/')
+        val padLen = (4 - (norm.length % 4)) % 4
+        val padded = norm + "=".repeat(padLen)
+        return Base64.decode(padded, Base64.DEFAULT)
+    }
+
     companion object {
+        private const val MEGA_META_TTL_MS = 25L * 60L * 1000L
         private const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+        private val MEGA_PATH_RE = Regex("""mega\.(?:nz|co\.nz)/(?:file|embed)/([A-Za-z0-9_-]+)#([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
+        private val MEGA_BANG_RE = Regex("""mega\.(?:nz|co\.nz)/#!([A-Za-z0-9_-]+)!([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
+        private val HTTP_RANGE_RE = Regex("""^bytes=(\d*)-(\d*)$""", RegexOption.IGNORE_CASE)
         private val JS_REDIRECT_RE = Regex("""window\.location\.href\s*=\s*'([^']+)'""")
         private val ALTCHA_CHALLENGE_RE = Regex("""altcha-widget[^>]*challenge="([^"]+)"""")
         private val HIDDEN_INPUT_RE = Regex("""<input[^>]*type=["']hidden["'][^>]*>""", RegexOption.IGNORE_CASE)
