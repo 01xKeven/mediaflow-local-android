@@ -228,14 +228,15 @@ class StatusFragment : Fragment() {
             else -> "Activo con túnel público"
         }
         binding.tvSubtitle.text = if (running) {
-            val remaining = AdSessionManager.remainingFormatted(requireContext())
             when {
                 tunnelUrl == null ->
-                    "Sesión activa: $remaining restantes · Conectando al servicio público de túnel."
+                    "Conectando al servicio público de túnel."
                 !tunnelReady ->
-                    "Sesión activa: $remaining restantes · Al ser un servicio público, puede tardar varios minutos en estar disponible. No cierres la app."
-                else ->
+                    "Al ser un servicio público, puede tardar varios minutos en estar disponible. No cierres la app."
+                else -> {
+                    val remaining = AdSessionManager.remainingFormatted(requireContext())
                     "Sesión activa: $remaining restantes · Reproducción directa lista en tu celular, TV o PC."
+                }
             }
         } else {
             "Elige 1 anuncio (6 h) o 2 anuncios (12 h) para activar MediaFlow."
