@@ -703,7 +703,7 @@ class VoeHelperServer(private val onLog: (String) -> Unit) {
             return
         }
 
-        var currentMeta = initialMeta
+        var currentMeta: MegaMeta = initialMeta
         val alignedStart = (start / 16L) * 16L
         var conn: HttpURLConnection? = null
         try {
@@ -756,7 +756,7 @@ class VoeHelperServer(private val onLog: (String) -> Unit) {
             val cipher = Cipher.getInstance("AES/CTR/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keys.aesKey, "AES"), IvParameterSpec(iv))
 
-            val activeMeta = currentMeta
+            val activeMeta: MegaMeta = currentMeta
             val out = socket.getOutputStream()
             val statusLine = if (isPartial) "HTTP/1.1 206 Partial Content" else "HTTP/1.1 200 OK"
             val hdr = buildString {
