@@ -217,7 +217,7 @@ class StatusFragment : Fragment() {
         val dotColor = when {
             !running -> "#F44336"
             tunnelUrl != null && tunnelReady -> "#4CAF50"
-            else -> "#F9A825"
+            else -> "#FB8C00"
         }
         binding.statusDot.background?.mutate()?.setTint(Color.parseColor(dotColor))
 

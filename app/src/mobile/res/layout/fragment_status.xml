@@ -133,9 +133,11 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:text="Reintentar túnel"
+                        android:textColor="@android:color/white"
                         android:visibility="gone"
+                        app:backgroundTint="#EF6C00"
                         app:cornerRadius="12dp"
-                        style="@style/Widget.Material3.Button.OutlinedButton" />
+                        style="@style/Widget.Material3.Button" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_extend_session"
