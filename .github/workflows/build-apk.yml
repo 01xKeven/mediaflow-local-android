@@ -207,12 +207,12 @@ jobs:
           cp app/build/outputs/apk/mobile/release/app-mobile-universal-release.apk dist/mediaflow-local-universal.apk
           ls -lh dist/
 
-          TAG="v1.1.14-es"
+          TAG="v1.1.15-es"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/*.apk --clobber
           else
             gh release create "$TAG" dist/*.apk \
-              --title "MediaFlow Local v1.1.14 (Español)" \
+              --title "MediaFlow Local v1.1.15 (Español)" \
               --notes $'mediaflow-local-arm64-v8a.apk (recomendado — mayoría de celulares modernos)\nmediaflow-local-armeabi-v7a.apk (celulares antiguos de 32 bits)\nmediaflow-local-universal.apk (compatible con cualquier dispositivo)'
           fi
           # Keep only the latest release visible

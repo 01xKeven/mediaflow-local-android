@@ -128,6 +128,16 @@
                         style="@style/Widget.Material3.Button" />
 
                     <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_retry_tunnel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Reintentar túnel"
+                        android:visibility="gone"
+                        app:cornerRadius="12dp"
+                        style="@style/Widget.Material3.Button.OutlinedButton" />
+
+                    <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_extend_session"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"

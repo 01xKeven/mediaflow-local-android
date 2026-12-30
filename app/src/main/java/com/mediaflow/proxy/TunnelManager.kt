@@ -63,12 +63,19 @@ class TunnelManager(
     @Volatile
     private var process: Process? = null
     private var readJob: Job? = null
+    private var probeJob: Job? = null
 
     private val _tunnelUrl = MutableStateFlow<String?>(null)
     val tunnelUrlFlow: StateFlow<String?> = _tunnelUrl.asStateFlow()
 
+    private val _tunnelReady = MutableStateFlow(false)
+    val tunnelReadyFlow: StateFlow<Boolean> = _tunnelReady.asStateFlow()
+
     val tunnelUrl: String?
         get() = _tunnelUrl.value
+
+    val tunnelReady: Boolean
+        get() = _tunnelReady.value
 
     val isRunning: Boolean
         get() = process?.isAlive == true
@@ -134,10 +141,11 @@ class TunnelManager(
                             if (m.find()) {
                                 val found = m.group(0)
                                 if (found != null && _tunnelUrl.value != found) {
+                                    _tunnelReady.value = false
                                     _tunnelUrl.value = found
-                                    onLog("tunnel: URL temporal lista: $found")
+                                    onLog("tunnel: URL temporal lista: $found (verificando DNS…)")
                                     syncAlias(found)
-                                    onUrlReady?.invoke(aliasUrl)
+                                    startReadyProbe(found)
                                 }
                             } else if (
                                 _tunnelUrl.value == null ||
@@ -160,7 +168,10 @@ class TunnelManager(
                     val exited = proc === process
                     if (exited) {
                         process = null
+                        _tunnelReady.value = false
                         _tunnelUrl.value = null
+                        probeJob?.cancel()
+                        probeJob = null
                         onLog("tunnel: proceso finalizado (codigo=$exitCode)")
                     }
                 }
@@ -169,6 +180,7 @@ class TunnelManager(
             Log.e(TAG, "Failed to start cloudflared: ${t.message}", t)
             onLog("tunnel: error al iniciar (${t.message})")
             process = null
+            _tunnelReady.value = false
             _tunnelUrl.value = null
         }
     }
@@ -221,11 +233,48 @@ class TunnelManager(
         }
     }
 
+    private fun startReadyProbe(liveUrl: String) {
+        probeJob?.cancel()
+        probeJob = scope.launch {
+            delay(2_000L)
+            var attempt = 0
+            while (_tunnelUrl.value == liveUrl && !_tunnelReady.value) {
+                attempt++
+                val ok = try {
+                    val conn = URL("$liveUrl/health").openConnection() as HttpURLConnection
+                    conn.requestMethod = "GET"
+                    conn.connectTimeout = 5_000
+                    conn.readTimeout = 5_000
+                    conn.instanceFollowRedirects = true
+                    conn.useCaches = false
+                    val code = conn.responseCode
+                    conn.disconnect()
+                    code in 200..299
+                } catch (_: Exception) {
+                    false
+                }
+                if (ok && _tunnelUrl.value == liveUrl) {
+                    _tunnelReady.value = true
+                    onLog("tunnel: DNS listo y /health OK (túnel disponible en intento $attempt)")
+                    onUrlReady?.invoke(aliasUrl)
+                    return@launch
+                }
+                if (attempt == 1 || attempt % 6 == 0) {
+                    onLog("tunnel: esperando DNS público de Cloudflare (intento $attempt)…")
+                }
+                delay(5_000L)
+            }
+        }
+    }
+
     @Synchronized
     fun stop() {
         val proc = process
         process = null
+        _tunnelReady.value = false
         _tunnelUrl.value = null
+        probeJob?.cancel()
+        probeJob = null
         readJob?.cancel()
         readJob = null
         if (proc != null) {

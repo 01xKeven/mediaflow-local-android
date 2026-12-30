@@ -72,31 +72,26 @@ class StatusFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(vm.isRunning, vm.config, vm.tunnelUrl) { running, cfg, tunnelUrl ->
-                    Triple(running, cfg, tunnelUrl)
-                }.collect { (running, cfg, tunnelUrl) ->
+                combine(vm.isRunning, vm.config, vm.tunnelUrl, vm.tunnelReady) { running, cfg, tunnelUrl, tunnelReady ->
+                    StatusUiState(running, cfg, tunnelUrl, tunnelReady)
+                }.collect { (running, cfg, tunnelUrl, tunnelReady) ->
                     val password = cfg.apiPassword.ifEmpty { "mediaflow" }
 
                     binding.btnToggle.text = if (running) "Detener MediaFlow" else "Activar MediaFlow"
-                    binding.statusDot.background?.mutate()?.setTint(
-                        if (running) Color.parseColor("#4CAF50") else Color.parseColor("#F44336")
-                    )
+                    binding.btnRetryTunnel.visibility =
+                        if (running && tunnelUrl != null && !tunnelReady) View.VISIBLE else View.GONE
+                    binding.btnRetryTunnel.setOnClickListener {
+                        val svc = (activity as? MainActivity)?.proxyService ?: return@setOnClickListener
+                        binding.btnRetryTunnel.isEnabled = false
+                        vm.setTunnelReady(false)
+                        Toast.makeText(requireContext(), "Solicitando nuevo túnel…", Toast.LENGTH_SHORT).show()
+                        svc.tunnelManager.start(cfg.port)
+                        binding.btnRetryTunnel.postDelayed({
+                            if (_binding != null) binding.btnRetryTunnel.isEnabled = true
+                        }, 3_000L)
+                    }
 
-                    binding.tvStatus.text = if (running) {
-                        if (tunnelUrl != null) "Activo con túnel público" else "Activo (conectando túnel…)"
-                    } else {
-                        "Detenido"
-                    }
-                    binding.tvSubtitle.text = if (running) {
-                        val remaining = AdSessionManager.remainingFormatted(requireContext())
-                        if (tunnelUrl != null) {
-                            "Sesión activa: $remaining restantes · Funciona con Voe, Byse y todos los servidores."
-                        } else {
-                            "Sesión activa: $remaining restantes · Preparando URL pública de Cloudflare…"
-                        }
-                    } else {
-                        "Elige 1 anuncio (6 h) o 2 anuncios (12 h) para activar MediaFlow."
-                    }
+                    updateStatusTexts(running, tunnelUrl, tunnelReady)
 
                     updateExtendButtonState(running)
 
@@ -119,7 +114,7 @@ class StatusFragment : Fragment() {
                         copyText("Contraseña de MediaFlow", password)
                     }
 
-                    if (running && tunnelUrl != null && showActivatedDialogOnNextRunning) {
+                    if (running && tunnelUrl != null && tunnelReady && showActivatedDialogOnNextRunning) {
                         showActivatedDialogOnNextRunning = false
                         showActivatedDialog(fixedUrl ?: tunnelUrl, password)
                     }
@@ -133,13 +128,7 @@ class StatusFragment : Fragment() {
                 while (true) {
                     delay(60_000L)
                     if (_binding != null && vm.isRunning.value) {
-                        val remaining = AdSessionManager.remainingFormatted(requireContext())
-                        val tunnelUrl = vm.tunnelUrl.value
-                        binding.tvSubtitle.text = if (tunnelUrl != null) {
-                            "Sesión activa: $remaining restantes · Funciona con Voe, Byse y todos los servidores."
-                        } else {
-                            "Sesión activa: $remaining restantes · Preparando URL pública de Cloudflare…"
-                        }
+                        updateStatusTexts(true, vm.tunnelUrl.value, vm.tunnelReady.value)
                         updateExtendButtonState(true)
                     }
                 }
@@ -216,17 +205,48 @@ class StatusFragment : Fragment() {
         binding.btnExtendSession.visibility = if (canExtend) View.VISIBLE else View.GONE
     }
 
+    private data class StatusUiState(
+        val running: Boolean,
+        val config: com.mediaflow.proxy.ProxyConfig,
+        val tunnelUrl: String?,
+        val tunnelReady: Boolean,
+    )
+
+    private fun updateStatusTexts(running: Boolean, tunnelUrl: String?, tunnelReady: Boolean) {
+        if (_binding == null || !isAdded) return
+        val dotColor = when {
+            !running -> "#F44336"
+            tunnelUrl != null && tunnelReady -> "#4CAF50"
+            else -> "#F9A825"
+        }
+        binding.statusDot.background?.mutate()?.setTint(Color.parseColor(dotColor))
+
+        binding.tvStatus.text = when {
+            !running -> "Detenido"
+            tunnelUrl == null -> "Activo (iniciando túnel…)"
+            !tunnelReady -> "Conectando DNS…"
+            else -> "Activo con túnel público"
+        }
+        binding.tvSubtitle.text = if (running) {
+            val remaining = AdSessionManager.remainingFormatted(requireContext())
+            when {
+                tunnelUrl == null ->
+                    "Sesión activa: $remaining restantes · Conectando al servicio público de túnel."
+                !tunnelReady ->
+                    "Sesión activa: $remaining restantes · Al ser un servicio público, puede tardar varios minutos en estar disponible. No cierres la app."
+                else ->
+                    "Sesión activa: $remaining restantes · Reproducción directa lista en tu celular, TV o PC."
+            }
+        } else {
+            "Elige 1 anuncio (6 h) o 2 anuncios (12 h) para activar MediaFlow."
+        }
+    }
+
     private fun refreshRunningSubtitle() {
         if (_binding == null || !isAdded) return
         val running = vm.isRunning.value
-        val tunnelUrl = vm.tunnelUrl.value
         if (running) {
-            val remaining = AdSessionManager.remainingFormatted(requireContext())
-            binding.tvSubtitle.text = if (tunnelUrl != null) {
-                "Sesión activa: $remaining restantes · Funciona con Voe, Byse y todos los servidores."
-            } else {
-                "Sesión activa: $remaining restantes · Preparando URL pública de Cloudflare…"
-            }
+            updateStatusTexts(true, vm.tunnelUrl.value, vm.tunnelReady.value)
         }
         updateExtendButtonState(running)
     }
