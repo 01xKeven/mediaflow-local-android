@@ -21,6 +21,7 @@ import com.mediaflow.proxy.ConfigSerializer
 import com.mediaflow.proxy.MainActivity
 import com.mediaflow.proxy.MonetagAds
 import com.mediaflow.proxy.ProxyConfig
+import com.mediaflow.proxy.R
 import com.mediaflow.proxy.StartIoAds
 import com.mediaflow.proxy.UpdateChecker
 import com.mediaflow.proxy.databinding.FragmentConfigBinding
@@ -41,6 +42,7 @@ class ConfigFragment : Fragment() {
 
     /** Tracks whether we've done the initial population so we don't overwrite user edits */
     private var populated = false
+    private var latestLocalOnlyMode = false
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
@@ -74,6 +76,7 @@ class ConfigFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 vm.config.collect { cfg ->
+                    latestLocalOnlyMode = cfg.localOnlyMode
                     if (!populated) {
                         populate(cfg)
                         populated = true
@@ -108,13 +111,13 @@ class ConfigFragment : Fragment() {
                         } else {
                             MonetagAds.showRequiredAdThenRun(
                                 activity = act,
-                                title = "Reiniciar y aplicar cambios",
+                                title = getString(R.string.ad_title_restart),
                                 onSuccess = doRestart,
                                 onFailed = {
                                     if (isAdded) {
                                         Toast.makeText(
                                             requireContext(),
-                                            "Guardado, pero no se reinició el proxy sin completar el anuncio.",
+                                            getString(R.string.toast_saved_no_restart),
                                             Toast.LENGTH_LONG
                                         ).show()
                                     }
@@ -142,13 +145,13 @@ class ConfigFragment : Fragment() {
 
     private fun checkForUpdates() {
         binding.btnCheckUpdate.isEnabled = false
-        binding.btnCheckUpdate.text = "Buscando…"
+        binding.btnCheckUpdate.text = getString(R.string.update_checking)
         viewLifecycleOwner.lifecycleScope.launch {
             val info = UpdateChecker.check(requireContext(), force = true)
             binding.btnCheckUpdate.isEnabled = true
-            binding.btnCheckUpdate.text = "Buscar actualizaciones"
+            binding.btnCheckUpdate.text = getString(R.string.update_btn_check)
             if (info == null) {
-                Toast.makeText(requireContext(), "¡Ya tienes la última versión!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(requireContext(), getString(R.string.update_up_to_date), Toast.LENGTH_SHORT).show()
                 return@launch
             }
             (activity as? MainActivity)?.showUpdateDialog(info)
@@ -175,11 +178,11 @@ class ConfigFragment : Fragment() {
                 populate(imported)
                 Toast.makeText(
                     requireContext(),
-                    "Configuración importada — Pulsa Guardar para aplicar al proxy activo",
+                    getString(R.string.cfg_toast_imported),
                     Toast.LENGTH_LONG
                 ).show()
             } catch (e: Exception) {
-                Toast.makeText(requireContext(), "Error al importar: ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(requireContext(), getString(R.string.cfg_toast_import_error, e.message ?: ""), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -205,9 +208,9 @@ class ConfigFragment : Fragment() {
                     putExtra(Intent.EXTRA_SUBJECT, "MediaFlow Proxy config")
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                startActivity(Intent.createChooser(send, "Exportar configuración"))
+                startActivity(Intent.createChooser(send, getString(R.string.cfg_chooser_export)))
             } catch (e: Exception) {
-                Toast.makeText(requireContext(), "Error al exportar: ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(requireContext(), getString(R.string.cfg_toast_export_error, e.message ?: ""), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -246,6 +249,7 @@ class ConfigFragment : Fragment() {
             host                   = b.etHost.text.toString().trim().ifEmpty { "0.0.0.0" },
             apiPassword            = b.etApiPassword.text.toString().trim().ifEmpty { "mediaflow" },
             autoStart              = b.switchAutoStart.isChecked,
+            localOnlyMode          = latestLocalOnlyMode,
             connectTimeout         = b.etConnectTimeout.text.toString().toIntOrNull() ?: 30,
             bufferSizeKb           = b.etBufferSize.text.toString().toIntOrNull() ?: 256,
             followRedirects        = b.switchFollowRedirects.isChecked,

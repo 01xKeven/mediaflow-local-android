@@ -19,6 +19,7 @@ data class ProxyConfig(
     val host: String = "0.0.0.0",
     val apiPassword: String = "mediaflow",
     val autoStart: Boolean = false,
+    val localOnlyMode: Boolean = false,
     // Network
     val connectTimeout: Int = 30,
     val bufferSizeKb: Int = 256,
@@ -52,6 +53,7 @@ class ConfigRepository(private val context: Context) {
         val HOST                    = stringPreferencesKey("host")
         val API_PASSWORD            = stringPreferencesKey("api_password")
         val AUTO_START              = booleanPreferencesKey("auto_start")
+        val LOCAL_ONLY_MODE         = booleanPreferencesKey("local_only_mode")
         val CONNECT_TIMEOUT         = intPreferencesKey("connect_timeout")
         val BUFFER_SIZE_KB          = intPreferencesKey("buffer_size_kb")
         val FOLLOW_REDIRECTS        = booleanPreferencesKey("follow_redirects")
@@ -78,6 +80,7 @@ class ConfigRepository(private val context: Context) {
             host                  = p[Keys.HOST]                    ?: "0.0.0.0",
             apiPassword           = p[Keys.API_PASSWORD]            ?: "mediaflow",
             autoStart             = p[Keys.AUTO_START]              ?: false,
+            localOnlyMode         = p[Keys.LOCAL_ONLY_MODE]         ?: false,
             connectTimeout        = p[Keys.CONNECT_TIMEOUT]         ?: 30,
             bufferSizeKb          = p[Keys.BUFFER_SIZE_KB]          ?: 256,
             followRedirects       = p[Keys.FOLLOW_REDIRECTS]        ?: true,
@@ -105,6 +108,7 @@ class ConfigRepository(private val context: Context) {
             p[Keys.HOST]                    = cfg.host
             p[Keys.API_PASSWORD]            = cfg.apiPassword
             p[Keys.AUTO_START]              = cfg.autoStart
+            p[Keys.LOCAL_ONLY_MODE]         = cfg.localOnlyMode
             p[Keys.CONNECT_TIMEOUT]         = cfg.connectTimeout
             p[Keys.BUFFER_SIZE_KB]          = cfg.bufferSizeKb
             p[Keys.FOLLOW_REDIRECTS]        = cfg.followRedirects

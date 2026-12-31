@@ -30,7 +30,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginStart="10dp"
-            android:text="MediaFlow Local"
+            android:text="@string/app_name"
             android:textAppearance="?attr/textAppearanceTitleMedium"
             android:textStyle="bold" />
 
@@ -102,7 +102,7 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:layout_marginStart="10dp"
-                            android:text="Detenido"
+                            android:text="@string/status_stopped"
                             android:textAppearance="?attr/textAppearanceBodyLarge"
                             android:textStyle="bold" />
 
@@ -113,7 +113,52 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:text="Pulsa Activar MediaFlow para iniciar la conexión."
+                        android:text="@string/subtitle_stopped"
+                        android:textAppearance="?attr/textAppearanceBodySmall"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
+
+                    <com.google.android.material.button.MaterialButtonToggleGroup
+                        android:id="@+id/toggle_mode"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_mode_tunnel"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="8dp"
+                            android:text="@string/mode_tunnel"
+                            android:textSize="13sp"
+                            android:maxLines="1"
+                            android:ellipsize="end" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_mode_local"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="8dp"
+                            android:text="@string/mode_local"
+                            android:textSize="13sp"
+                            android:maxLines="1"
+                            android:ellipsize="end" />
+
+                    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                    <TextView
+                        android:id="@+id/tv_mode_desc"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/mode_tunnel_desc"
                         android:textAppearance="?attr/textAppearanceBodySmall"
                         android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -121,8 +166,8 @@
                         android:id="@+id/btn_toggle"
                         android:layout_width="match_parent"
                         android:layout_height="56dp"
-                        android:layout_marginTop="16dp"
-                        android:text="Activar MediaFlow"
+                        android:layout_marginTop="14dp"
+                        android:text="@string/btn_start"
                         android:textSize="16sp"
                         app:cornerRadius="12dp"
                         style="@style/Widget.Material3.Button" />
@@ -132,7 +177,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Reintentar túnel"
+                        android:text="@string/btn_retry_tunnel"
                         android:textColor="@android:color/white"
                         android:visibility="gone"
                         app:backgroundTint="#EF6C00"
@@ -144,7 +189,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="+6 h viendo un anuncio (máx. 12 h)"
+                        android:text="@string/btn_extend_session"
                         android:visibility="gone"
                         app:cornerRadius="12dp"
                         style="@style/Widget.Material3.Button.TonalButton" />
@@ -154,7 +199,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Probar en el navegador"
+                        android:text="@string/btn_open_browser"
                         android:enabled="false"
                         style="@style/Widget.Material3.Button.OutlinedButton" />
 
@@ -178,18 +223,20 @@
                     android:padding="16dp">
 
                     <TextView
+                        android:id="@+id/tv_conn_warning"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Mantén el celular conectado a internet para que funcione en tu celular, TV o PC."
+                        android:text="@string/conn_warning_tunnel"
                         android:textAppearance="?attr/textAppearanceBodySmall"
                         android:textStyle="bold"
                         android:textColor="#E65100"
                         android:layout_marginBottom="12dp" />
 
                     <TextView
+                        android:id="@+id/tv_conn_url_label"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="URL fija para Stremio (nunca cambia)"
+                        android:text="@string/conn_label_tunnel_url"
                         android:textAppearance="?attr/textAppearanceLabelMedium"
                         android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -211,13 +258,13 @@
                             android:textStyle="bold"
                             android:textColor="#2E7D32"
                             android:textIsSelectable="true"
-                            android:text="Generando túnel público…" />
+                            android:text="@string/conn_generating_tunnel" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_copy_tunnel"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Copiar"
+                            android:text="@string/btn_copy"
                             android:enabled="false"
                             style="@style/Widget.Material3.Button.TextButton" />
 
@@ -227,7 +274,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Contraseña"
+                        android:text="@string/conn_label_password"
                         android:textAppearance="?attr/textAppearanceLabelMedium"
                         android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -253,7 +300,7 @@
                             android:id="@+id/btn_copy_password"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Copiar"
+                            android:text="@string/btn_copy"
                             style="@style/Widget.Material3.Button.TextButton" />
 
                     </LinearLayout>
@@ -273,7 +320,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Registro"
+                    android:text="@string/label_log"
                     android:textAppearance="?attr/textAppearanceLabelLarge"
                     android:textStyle="bold" />
 
@@ -281,14 +328,14 @@
                     android:id="@+id/btn_export_logs"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Exportar"
+                    android:text="@string/btn_export"
                     style="@style/Widget.Material3.Button.TextButton" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_clear_logs"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Limpiar"
+                    android:text="@string/btn_clear"
                     style="@style/Widget.Material3.Button.TextButton" />
 
             </LinearLayout>

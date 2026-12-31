@@ -9,6 +9,7 @@ import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.mediaflow.proxy.R
 import com.mediaflow.proxy.databinding.FragmentMetricsBinding
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -76,9 +77,9 @@ class MetricsFragment : Fragment() {
             binding.tvMpdReqs.text      = obj.optLong("mpd_requests").toString()
             binding.tvTelegramReqs.text = obj.optLong("telegram_requests").toString()
             binding.tvExtractorReqs.text= obj.optLong("extractor_requests").toString()
-            binding.tvRefreshStatus.text = "En vivo"
+            binding.tvRefreshStatus.text = getString(R.string.metrics_live)
         } catch (_: Exception) {
-            binding.tvRefreshStatus.text = "Sin conexión"
+            binding.tvRefreshStatus.text = getString(R.string.metrics_offline)
         }
     }
 

@@ -21,6 +21,7 @@ object ConfigSerializer {
             put("host", cfg.host)
             put("apiPassword", cfg.apiPassword)
             put("autoStart", cfg.autoStart)
+            put("localOnlyMode", cfg.localOnlyMode)
             put("connectTimeout", cfg.connectTimeout)
             put("bufferSizeKb", cfg.bufferSizeKb)
             put("followRedirects", cfg.followRedirects)
@@ -55,6 +56,7 @@ object ConfigSerializer {
             host                  = fields.optString("host", fallback.host),
             apiPassword           = fields.optString("apiPassword", fallback.apiPassword),
             autoStart             = fields.optBoolean("autoStart", fallback.autoStart),
+            localOnlyMode         = fields.optBoolean("localOnlyMode", fallback.localOnlyMode),
             connectTimeout        = fields.optInt("connectTimeout", fallback.connectTimeout),
             bufferSizeKb          = fields.optInt("bufferSizeKb", fallback.bufferSizeKb),
             followRedirects       = fields.optBoolean("followRedirects", fallback.followRedirects),

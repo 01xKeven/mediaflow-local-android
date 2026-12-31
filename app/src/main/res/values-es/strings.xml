@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MediaFlow Local</string>
+
+    <!-- Navegación inferior -->
+    <string name="nav_home">Inicio</string>
+    <string name="nav_settings">Ajustes</string>
+    <string name="nav_metrics">Métricas</string>
+
+    <!-- Pantalla de estado -->
+    <string name="status_stopped">Detenido</string>
+    <string name="status_starting_tunnel">Activo (iniciando túnel…)</string>
+    <string name="status_connecting_dns">Conectando DNS…</string>
+    <string name="status_active_tunnel">Activo con túnel público</string>
+    <string name="status_active_local">Activo en red local</string>
+
+    <string name="subtitle_stopped">Pulsa Activar MediaFlow para iniciar la conexión.</string>
+    <string name="subtitle_starting_tunnel">Conectando al servicio público de túnel.</string>
+    <string name="subtitle_connecting_dns">Al ser un servicio público, puede tardar varios minutos en estar disponible. No cierres la app.</string>
+    <string name="subtitle_active_tunnel">Sesión activa: %1$s restantes · Reproducción directa lista en tu celular, TV o PC.</string>
+    <string name="subtitle_active_local">Sesión activa: %1$s restantes · Listo en este celular y equipos en tu mismo Wi-Fi.</string>
+
+    <string name="mode_tunnel">Túnel público</string>
+    <string name="mode_local">Solo local</string>
+    <string name="mode_tunnel_desc">Funciona en cualquier red y con todos los addons (puede tardar unos minutos en conectar).</string>
+    <string name="mode_local_desc">Arranca al instante sin Cloudflare. Solo funciona en este celular o en tu mismo Wi-Fi.</string>
+
+    <string name="btn_start">Activar MediaFlow</string>
+    <string name="btn_stop">Detener MediaFlow</string>
+    <string name="btn_retry_tunnel">Reintentar túnel</string>
+    <string name="btn_extend_session">+6h viendo un anuncio (máx. 12h)</string>
+    <string name="btn_open_browser">Probar en el navegador</string>
+    <string name="btn_loading_ad">Cargando anuncio…</string>
+
+    <string name="conn_warning_tunnel">Mantén el celular conectado a internet para que funcione en tu celular, TV o PC.</string>
+    <string name="conn_warning_local">Mantén el celular conectado al mismo Wi-Fi que tus otros dispositivos.</string>
+    <string name="conn_label_tunnel_url">URL fija para Stremio (nunca cambia)</string>
+    <string name="conn_label_local_url">URL local para Stremio (mismo Wi-Fi)</string>
+    <string name="conn_generating_tunnel">Generando túnel público…</string>
+    <string name="conn_label_password">Contraseña</string>
+    <string name="btn_copy">Copiar</string>
+
+    <string name="label_log">Registro</string>
+    <string name="btn_export">Exportar</string>
+    <string name="btn_clear">Limpiar</string>
+    <string name="toast_no_logs">No hay registro para exportar</string>
+    <string name="chooser_export_logs">Exportar registro</string>
+    <string name="toast_retrying_tunnel">Solicitando nuevo túnel…</string>
+
+    <string name="label_fixed_url">URL fija de MediaFlow</string>
+    <string name="label_local_url">URL local de MediaFlow</string>
+    <string name="label_password">Contraseña de MediaFlow</string>
+    <string name="toast_copied">%1$s copiada</string>
+
+    <!-- Diálogo de activación -->
+    <string name="dialog_activate_title">Activar MediaFlow</string>
+    <string name="dialog_activate_subtitle">Elige tu tiempo de sesión</string>
+    <string name="dialog_option_6h_title">6 horas</string>
+    <string name="dialog_option_6h_sub">1 anuncio · 30s</string>
+    <string name="dialog_option_12h_title">12 horas</string>
+    <string name="dialog_option_12h_badge">2x tiempo</string>
+    <string name="dialog_option_12h_sub">2 anuncios · 60s</string>
+    <string name="btn_cancel">Cancelar</string>
+    <string name="btn_close">Cerrar</string>
+
+    <!-- Diálogo activado -->
+    <string name="dialog_activated_title">¡MediaFlow está activo!</string>
+    <string name="dialog_activated_msg_tunnel">Mantén el celular conectado a internet para que funcione en tu celular, TV o PC.\n\nURL fija para Stremio (nunca cambia):\n%1$s\n\nContraseña:\n%2$s</string>
+    <string name="dialog_activated_msg_local">Mantén el celular conectado al mismo Wi-Fi que tus otros dispositivos.\n\nURL local para Stremio:\n%1$s\n\nContraseña:\n%2$s</string>
+    <string name="btn_copy_url">Copiar URL</string>
+    <string name="btn_copy_password">Copiar clave</string>
+
+    <!-- Diálogo de batería -->
+    <string name="dialog_battery_title">Permiso necesario</string>
+    <string name="dialog_battery_msg">Para que Android no cierre MediaFlow en segundo plano, pulsa Permitir y desactiva el ahorro de batería para esta app.\n\nAsí tus videos no se cortarán al cambiar a Stremio.</string>
+    <string name="btn_allow">Permitir</string>
+    <string name="toast_battery_cancelled">No se activó: se necesita quitar el ahorro de batería.</string>
+    <string name="toast_battery_not_disabled">No se quitó el ahorro de batería — MediaFlow no se activó.</string>
+
+    <!-- Anuncios / Monetag -->
+    <string name="ad_banner_title">Anuncio</string>
+    <string name="ad_title_6h">Activar sesión de 6h</string>
+    <string name="ad_title_extend">Sumar +6h (máx. 12h)</string>
+    <string name="ad_title_step1">Anuncio 1 de 2 · 6h aseguradas</string>
+    <string name="ad_title_step2">Anuncio 2 de 2 · ¡último para 12h!</string>
+    <string name="ad_btn_continue">✓ Continuar</string>
+    <string name="ad_btn_activate_6h">✓ Activar 6 horas</string>
+    <string name="ad_btn_activate_12h">✓ Activar 12 horas</string>
+    <string name="ad_btn_go_step2">Ir al anuncio 2 →</string>
+    <string name="ad_btn_add_time">✓ Sumar tiempo</string>
+    <string name="ad_loading">Cargando…</string>
+    <string name="ad_wait_seconds">Espera %1$ds…</string>
+    <string name="ad_error_title">No se pudo cargar el anuncio</string>
+    <string name="ad_error_body">Parece que no hay conexión o que un bloqueador de anuncios (como uBlock, AdGuard DNS, NextDNS o DNS privado) está bloqueando el anuncio.\n\nDesactívalo un momento y pulsa Reintentar.</string>
+    <string name="ad_btn_retry">Reintentar</string>
+    <string name="ad_btn_close_x">✕ Cerrar</string>
+    <string name="ad_dl_prompt">Se abrirá el anuncio en tu navegador.\nQuédate ahí al menos %1$ds y vuelve a MediaFlow Local.</string>
+    <string name="ad_dl_waiting">Esperando en el navegador…\nVuelve a MediaFlow Local cuando cumplas los %1$ds.</string>
+    <string name="ad_dl_short">Estuviste %1$ds en el navegador.\nTe faltan %2$ds — vuelve a abrir el anuncio y completa los %3$ds.</string>
+    <string name="ad_dl_btn_open">Abrir anuncio</string>
+    <string name="ad_dl_btn_reopen">Volver a abrir anuncio</string>
+    <string name="ad_dl_open_error">No se pudo abrir el navegador para mostrar el anuncio.</string>
+    <string name="toast_ad_extend_ok">¡Tiempo sumado! Sesión activa: %1$s restantes.</string>
+    <string name="toast_ad_extend_fail">No se sumó tiempo: completa el anuncio (desactiva bloqueadores/DNS si los usas).</string>
+    <string name="toast_ad_activate_fail">No se activó: completa el anuncio (desactiva bloqueadores/DNS si los usas).</string>
+    <string name="toast_ad_first_only">Completaste el 1er anuncio: MediaFlow activado por 6 horas.</string>
+    <string name="ad_title_restart">Reiniciar y aplicar cambios</string>
+    <string name="toast_saved_no_restart">Guardado, pero no se reinició el proxy sin completar el anuncio.</string>
+
+    <!-- Actualizaciones -->
+    <string name="update_title_mandatory">Actualización obligatoria — v%1$s</string>
+    <string name="update_msg_mandatory">Para seguir usando MediaFlow Local debes actualizar a la versión v%1$s.</string>
+    <string name="update_btn_now">Actualizar ahora</string>
+    <string name="update_btn_github">Abrir en GitHub</string>
+    <string name="update_perm_title">Permiso obligatorio</string>
+    <string name="update_perm_msg">Para instalar la actualización obligatoria, activa \"Instalar apps desconocidas\" para MediaFlow Local y vuelve a la app.</string>
+    <string name="update_btn_settings">Abrir ajustes</string>
+    <string name="update_downloading">Descargando actualización v%1$s…</string>
+    <string name="update_download_error">Error al descargar — revisa tu conexión e inténtalo de nuevo.</string>
+    <string name="update_checking">Buscando…</string>
+    <string name="update_btn_check">Buscar actualizaciones</string>
+    <string name="update_up_to_date">¡Ya tienes la última versión!</string>
+
+    <!-- Notificación / Servicio -->
+    <string name="notif_channel_name">Servicio MediaFlow</string>
+    <string name="notif_channel_desc">Mantiene MediaFlow activo en segundo plano</string>
+    <string name="notif_title_running">MediaFlow activo</string>
+    <string name="notif_title_stopped">MediaFlow Local</string>
+    <string name="notif_starting">Iniciando MediaFlow…</string>
+    <string name="notif_connecting_tunnel">Conectando túnel público… espera un momento.</string>
+    <string name="notif_session_expired">Sesión expirada — abre la app y pulsa Activar MediaFlow.</string>
+    <string name="notif_session_ended">Sesión terminada. Toca para renovar MediaFlow y seguir viendo.</string>
+    <string name="notif_start_failed">No se pudo iniciar. Toca para ver.</string>
+    <string name="notif_running_tunnel">Mantén el celular conectado a internet para que funcione en tu celular, TV o PC · %1$s</string>
+    <string name="notif_running_local">Activo en tu Wi-Fi local · %1$s</string>
+    <string name="notif_action_stop">Detener</string>
+    <string name="notif_action_start">Activar</string>
+    <string name="notif_action_quit">Salir</string>
+    <string name="notif_start_error">Error al iniciar: %1$s</string>
+
+    <!-- Ajustes -->
+    <string name="cfg_section_basic">Básico</string>
+    <string name="cfg_hint_host">Host de escucha</string>
+    <string name="cfg_hint_port">Puerto de escucha</string>
+    <string name="cfg_hint_api_password">Contraseña de API</string>
+    <string name="cfg_auto_start">Iniciar automáticamente al encender</string>
+    <string name="cfg_section_network">Red</string>
+    <string name="cfg_hint_timeout">Tiempo de espera de conexión (segundos)</string>
+    <string name="cfg_hint_buffer">Tamaño de búfer (KB)</string>
+    <string name="cfg_follow_redirects">Seguir redirecciones</string>
+    <string name="cfg_all_proxy">Enrutar todo el tráfico por proxy</string>
+    <string name="cfg_hint_proxy_url">URL de proxy por defecto (ej. http://proxy:8080)</string>
+    <string name="cfg_hint_transport_routes">Rutas de transporte (JSON)</string>
+    <string name="cfg_section_hls">HLS</string>
+    <string name="cfg_hint_hls_prebuffer">Segmentos de prebúfer</string>
+    <string name="cfg_hint_hls_cache_ttl">Duración caché de segmentos (segundos)</string>
+    <string name="cfg_section_mpd">DASH / MPD</string>
+    <string name="cfg_hint_mpd_depth">Profundidad de lista en vivo (segmentos)</string>
+    <string name="cfg_mpd_remux">Convertir DASH a MPEG-TS</string>
+    <string name="cfg_section_telegram">Telegram (opcional)</string>
+    <string name="cfg_hint_tg_api_id">API ID</string>
+    <string name="cfg_hint_tg_api_hash">API Hash</string>
+    <string name="cfg_hint_tg_session">Cadena de sesión</string>
+    <string name="cfg_hint_tg_max_conn">Máximo de conexiones paralelas</string>
+    <string name="cfg_section_acestream">Acestream (opcional)</string>
+    <string name="cfg_hint_ace_host">Host del motor (por defecto 127.0.0.1)</string>
+    <string name="cfg_hint_ace_port">Puerto del motor (por defecto 6878)</string>
+    <string name="cfg_hint_ace_token">Token de acceso del motor (opcional)</string>
+    <string name="cfg_section_logging">Registro</string>
+    <string name="cfg_hint_log_level">Nivel de registro</string>
+    <string name="cfg_btn_save">Guardar</string>
+    <string name="cfg_btn_import">Importar</string>
+    <string name="cfg_saved">¡Guardado!</string>
+    <string name="cfg_toast_imported">Configuración importada — Pulsa Guardar para aplicar al proxy activo</string>
+    <string name="cfg_toast_import_error">Error al importar: %1$s</string>
+    <string name="cfg_toast_export_error">Error al exportar: %1$s</string>
+    <string name="cfg_chooser_export">Exportar configuración</string>
+
+    <!-- Métricas -->
+    <string name="metrics_title">Métricas del Proxy</string>
+    <string name="metrics_live">En vivo</string>
+    <string name="metrics_offline">Sin conexión</string>
+    <string name="metrics_uptime">TIEMPO ACTIVO</string>
+    <string name="metrics_total_reqs">PETICIONES TOTALES</string>
+    <string name="metrics_active_conns">CONEXIONES ACTIVAS</string>
+    <string name="metrics_bytes_out">DATOS ENVIADOS</string>
+    <string name="metrics_by_type">PETICIONES POR TIPO</string>
+    <string name="metrics_stream">Stream directo</string>
+    <string name="metrics_not_running">El proxy no está activo — inícialo en la pestaña Inicio.</string>
+</resources>

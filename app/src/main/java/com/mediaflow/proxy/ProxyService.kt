@@ -60,7 +60,11 @@ class ProxyService : Service() {
                 scope.launch {
                     if (proxyManager.isRunning) {
                         val cfg = configRepo.config.first()
-                        updateNotification(runningText(cfg.port, true, url), true)
+                        if (!cfg.localOnlyMode) {
+                            AdSessionManager.commitPendingSession(this@ProxyService)
+                            scheduleSessionExpiryCheck()
+                            updateNotification(runningText(cfg.port, true, url, localOnly = false), true)
+                        }
                     }
                 }
             }
@@ -78,11 +82,11 @@ class ProxyService : Service() {
             }
             ACTION_START -> {
                 if (BuildConfig.FLAVOR == "mobile" && !AdSessionManager.isSessionActive(this)) {
-                    updateNotification("Sesión expirada — abre la app y pulsa Activar MediaFlow.", false)
+                    updateNotification(getString(R.string.notif_session_expired), false)
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                startForeground(NOTIFICATION_ID, buildNotification("Iniciando MediaFlow…", false))
+                startForeground(NOTIFICATION_ID, buildNotification(getString(R.string.notif_starting), false))
                 startProxy()
                 return START_STICKY
             }
@@ -99,12 +103,12 @@ class ProxyService : Service() {
         }
 
         if (BuildConfig.FLAVOR == "mobile" && !AdSessionManager.isSessionActive(this)) {
-            updateNotification("Sesión expirada — abre la app y pulsa Activar MediaFlow.", false)
+            updateNotification(getString(R.string.notif_session_expired), false)
             stopSelf()
             return START_NOT_STICKY
         }
 
-        startForeground(NOTIFICATION_ID, buildNotification("Iniciando MediaFlow…", false))
+        startForeground(NOTIFICATION_ID, buildNotification(getString(R.string.notif_starting), false))
         startProxy()
         return START_STICKY
     }
@@ -115,7 +119,7 @@ class ProxyService : Service() {
         if (proxyManager.isRunning) {
             scope.launch {
                 val cfg = configRepo.config.first()
-                updateNotification(runningText(cfg.port, true, tunnelManager.tunnelUrl), true)
+                updateNotification(runningText(cfg.port, true, tunnelManager.tunnelUrl, cfg.localOnlyMode), true)
             }
         }
     }
@@ -148,7 +152,7 @@ class ProxyService : Service() {
     fun startProxy() {
         if (proxyManager.isRunning || isStarting) return
         if (BuildConfig.FLAVOR == "mobile" && !AdSessionManager.isSessionActive(this)) {
-            updateNotification("Sesión expirada — abre la app y pulsa Activar MediaFlow.", false)
+            updateNotification(getString(R.string.notif_session_expired), false)
             return
         }
         isStarting = true
@@ -159,17 +163,33 @@ class ProxyService : Service() {
                 val ok = proxyManager.start(cfg)
                 if (ok) {
                     voeHelper.start(cfg.port, cfg.apiPassword)
-                    tunnelManager.start(cfg.port)
-                    scheduleSessionExpiryCheck()
+                    if (cfg.localOnlyMode) {
+                        tunnelManager.stop()
+                        AdSessionManager.commitPendingSession(this@ProxyService)
+                        scheduleSessionExpiryCheck()
+                        updateNotification(runningText(cfg.port, true, null, localOnly = true), true)
+                    } else {
+                        tunnelManager.start(cfg.port)
+                        // Only start the expiry countdown now if a committed session is already running.
+                        if (AdSessionManager.remainingMs(this@ProxyService) > 0L) {
+                            scheduleSessionExpiryCheck()
+                        }
+                        updateNotification(getString(R.string.notif_connecting_tunnel), true)
+                    }
+                } else {
+                    updateNotification(runningText(cfg.port, false, null, cfg.localOnlyMode), false)
                 }
-                updateNotification(runningText(cfg.port, ok, tunnelManager.tunnelUrl), ok)
             } catch (t: Throwable) {
                 Log.e(TAG, "Failed to start proxy: ${t.message}", t)
-                updateNotification("Error al iniciar: ${t.message}", false)
+                updateNotification(getString(R.string.notif_start_error, t.message ?: ""), false)
             } finally {
                 isStarting = false
             }
         }
+    }
+
+    fun rescheduleSessionExpiry() {
+        scheduleSessionExpiryCheck()
     }
 
     private fun scheduleSessionExpiryCheck() {
@@ -177,6 +197,10 @@ class ProxyService : Service() {
         if (BuildConfig.FLAVOR != "mobile") return
         val remaining = AdSessionManager.remainingMs(this)
         if (remaining <= 0L) {
+            if (AdSessionManager.pendingDurationMs(this) > 0L) {
+                // Waiting for tunnel DNS to finish connecting before starting countdown.
+                return
+            }
             stopForExpiredSession()
             return
         }
@@ -198,17 +222,17 @@ class ProxyService : Service() {
         } catch (t: Throwable) {
             Log.e(TAG, "Error stopping expired session: ${t.message}", t)
         }
-        updateNotification(
-            "Sesión terminada. Toca para renovar MediaFlow y seguir viendo.",
-            false
-        )
+        updateNotification(getString(R.string.notif_session_ended), false)
         stopSelf()
     }
 
-    private fun runningText(port: Int, ok: Boolean, tunnelUrl: String? = null): String {
-        if (!ok) return "No se pudo iniciar. Toca para ver."
+    private fun runningText(port: Int, ok: Boolean, tunnelUrl: String? = null, localOnly: Boolean = false): String {
+        if (!ok) return getString(R.string.notif_start_failed)
+        if (localOnly) {
+            return getString(R.string.notif_running_local, NetworkUtils.buildAccessUrl(port))
+        }
         val target = tunnelUrl ?: NetworkUtils.buildAccessUrl(port)
-        return "Mantén el celular conectado a internet para que funcione en tu celular, TV o PC · $target"
+        return getString(R.string.notif_running_tunnel, target)
     }
 
     private fun removeNotification() {
@@ -229,9 +253,9 @@ class ProxyService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Servicio MediaFlow",
+                getString(R.string.notif_channel_name),
                 NotificationManager.IMPORTANCE_LOW
-            ).apply { description = "Mantiene MediaFlow activo en segundo plano" }
+            ).apply { description = getString(R.string.notif_channel_desc) }
             getSystemService(NotificationManager::class.java)
                 .createNotificationChannel(channel)
         }
@@ -266,14 +290,22 @@ class ProxyService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(if (isRunning) "MediaFlow activo" else "MediaFlow Local")
+            .setContentTitle(
+                if (isRunning) getString(R.string.notif_title_running)
+                else getString(R.string.notif_title_stopped)
+            )
             .setContentText(status)
             .setStyle(NotificationCompat.BigTextStyle().bigText(status))
             .setSmallIcon(android.R.drawable.ic_menu_share)
             .setContentIntent(tapIntent)
             .setOngoing(true)
-            .addAction(0, if (isRunning) "Detener" else "Activar", toggleIntent)
-            .addAction(0, "Salir", quitIntent)
+            .addAction(
+                0,
+                if (isRunning) getString(R.string.notif_action_stop)
+                else getString(R.string.notif_action_start),
+                toggleIntent,
+            )
+            .addAction(0, getString(R.string.notif_action_quit), quitIntent)
             .build()
     }
 

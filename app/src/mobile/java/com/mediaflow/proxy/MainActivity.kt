@@ -150,17 +150,15 @@ class MainActivity : AppCompatActivity() {
         if (updateDialog?.isShowing == true || isDownloadingUpdate) return
 
         val dlg = MaterialAlertDialogBuilder(this)
-            .setTitle("Actualización obligatoria — v${info.version}")
-            .setMessage(
-                "Para seguir usando MediaFlow Local debes actualizar a la versión v${info.version}."
-            )
+            .setTitle(getString(R.string.update_title_mandatory, info.version))
+            .setMessage(getString(R.string.update_msg_mandatory, info.version))
             .setCancelable(false)
-            .setPositiveButton("Actualizar ahora") { d, _ ->
+            .setPositiveButton(getString(R.string.update_btn_now)) { d, _ ->
                 d.dismiss()
                 updateDialog = null
                 startUpdateDownload(info)
             }
-            .setNeutralButton("Abrir en GitHub") { _, _ ->
+            .setNeutralButton(getString(R.string.update_btn_github)) { _, _ ->
                 try {
                     startActivity(
                         Intent(
@@ -180,13 +178,10 @@ class MainActivity : AppCompatActivity() {
     private fun startUpdateDownload(info: UpdateChecker.UpdateInfo) {
         if (!UpdateInstaller.canInstall(this)) {
             val permDlg = MaterialAlertDialogBuilder(this)
-                .setTitle("Permiso obligatorio")
-                .setMessage(
-                    "Para instalar la actualización obligatoria, activa \"Instalar apps desconocidas\" " +
-                        "para MediaFlow Local y vuelve a la app."
-                )
+                .setTitle(getString(R.string.update_perm_title))
+                .setMessage(getString(R.string.update_perm_msg))
                 .setCancelable(false)
-                .setPositiveButton("Abrir ajustes") { _, _ ->
+                .setPositiveButton(getString(R.string.update_btn_settings)) { _, _ ->
                     updateDialog = null
                     UpdateInstaller.requestInstallPermission(this)
                 }
@@ -204,7 +199,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 16f
         }
         val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle("Descargando actualización v${info.version}…")
+            .setTitle(getString(R.string.update_downloading, info.version))
             .setView(progressView)
             .setCancelable(false)
             .create()
@@ -226,7 +221,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 android.widget.Toast.makeText(
                     this@MainActivity,
-                    "Error al descargar — revisa tu conexión e inténtalo de nuevo.",
+                    getString(R.string.update_download_error),
                     android.widget.Toast.LENGTH_LONG
                 ).show()
                 if (!isFinishing && !isDestroyed) {

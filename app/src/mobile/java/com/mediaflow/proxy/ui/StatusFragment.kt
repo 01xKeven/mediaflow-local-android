@@ -29,6 +29,7 @@ import com.mediaflow.proxy.BatteryOptimization
 import com.mediaflow.proxy.MainActivity
 import com.mediaflow.proxy.MonetagAds
 import com.mediaflow.proxy.NetworkUtils
+import com.mediaflow.proxy.ProxyConfig
 import com.mediaflow.proxy.ProxyService
 import com.mediaflow.proxy.R
 import com.mediaflow.proxy.StartIoAds
@@ -48,11 +49,12 @@ class StatusFragment : Fragment() {
 
     private var awaitingBatteryExemptionForSvc: ProxyService? = null
     private var showActivatedDialogOnNextRunning = false
+    private var latestConfig: ProxyConfig = ProxyConfig()
+    private var updatingToggleFromState = false
 
     private val notificationPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { _ ->
-        // Continue regardless of choice so the proxy still starts.
         proceedWithBatteryCheck()
     }
 
@@ -70,66 +72,114 @@ class StatusFragment : Fragment() {
             MonetagAds.loadBanner(act, binding.bannerWebview)
         }
 
+        binding.toggleMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked || updatingToggleFromState || vm.isRunning.value) return@addOnButtonCheckedListener
+            val wantLocal = checkedId == R.id.btn_mode_local
+            if (wantLocal != latestConfig.localOnlyMode) {
+                val updated = latestConfig.copy(localOnlyMode = wantLocal)
+                latestConfig = updated
+                vm.saveConfig(updated)
+            }
+            binding.tvModeDesc.text = getString(
+                if (wantLocal) R.string.mode_local_desc else R.string.mode_tunnel_desc
+            )
+        }
+
         viewLifecycleOwner.lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 combine(vm.isRunning, vm.config, vm.tunnelUrl, vm.tunnelReady) { running, cfg, tunnelUrl, tunnelReady ->
                     StatusUiState(running, cfg, tunnelUrl, tunnelReady)
                 }.collect { (running, cfg, tunnelUrl, tunnelReady) ->
+                    latestConfig = cfg
+                    val localOnly = cfg.localOnlyMode
+                    val isConnected = running && (localOnly || (tunnelUrl != null && tunnelReady))
                     val password = cfg.apiPassword.ifEmpty { "mediaflow" }
 
-                    binding.btnToggle.text = if (running) "Detener MediaFlow" else "Activar MediaFlow"
+                    // Sync mode toggle with persisted config and lock while running
+                    updatingToggleFromState = true
+                    val targetBtn = if (localOnly) R.id.btn_mode_local else R.id.btn_mode_tunnel
+                    if (binding.toggleMode.checkedButtonId != targetBtn) {
+                        binding.toggleMode.check(targetBtn)
+                    }
+                    updatingToggleFromState = false
+                    binding.toggleMode.isEnabled = !running
+                    binding.btnModeTunnel.isEnabled = !running
+                    binding.btnModeLocal.isEnabled = !running
+                    binding.tvModeDesc.text = getString(
+                        if (localOnly) R.string.mode_local_desc else R.string.mode_tunnel_desc
+                    )
+
+                    binding.btnToggle.text = getString(if (running) R.string.btn_stop else R.string.btn_start)
                     binding.btnRetryTunnel.visibility =
-                        if (running && tunnelUrl != null && !tunnelReady) View.VISIBLE else View.GONE
+                        if (running && !localOnly && tunnelUrl != null && !tunnelReady) View.VISIBLE else View.GONE
                     binding.btnRetryTunnel.setOnClickListener {
                         val svc = (activity as? MainActivity)?.proxyService ?: return@setOnClickListener
                         binding.btnRetryTunnel.isEnabled = false
                         vm.setTunnelReady(false)
-                        Toast.makeText(requireContext(), "Solicitando nuevo túnel…", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(requireContext(), getString(R.string.toast_retrying_tunnel), Toast.LENGTH_SHORT).show()
                         svc.tunnelManager.start(cfg.port)
                         binding.btnRetryTunnel.postDelayed({
                             if (_binding != null) binding.btnRetryTunnel.isEnabled = true
                         }, 3_000L)
                     }
 
-                    updateStatusTexts(running, tunnelUrl, tunnelReady)
+                    updateStatusTexts(running, localOnly, tunnelUrl, tunnelReady)
+                    updateExtendButtonState(isConnected)
 
-                    updateExtendButtonState(running)
-
-                    val fixedUrl = (activity as? MainActivity)?.proxyService?.tunnelManager?.aliasUrl
+                    // Connection details card
                     binding.cardConnection.visibility = if (running) View.VISIBLE else View.GONE
-                    binding.tvTunnelUrl.text = fixedUrl ?: (tunnelUrl ?: "Generando túnel público…")
-                    binding.btnCopyTunnel.isEnabled = !fixedUrl.isNullOrBlank()
-                    binding.btnCopyTunnel.setOnClickListener {
-                        if (!fixedUrl.isNullOrBlank()) copyText("URL fija de MediaFlow", fixedUrl)
+                    val activeUrl: String?
+                    if (localOnly) {
+                        val localUrl = NetworkUtils.buildAccessUrl(cfg.port)
+                        activeUrl = localUrl
+                        binding.tvConnWarning.text = getString(R.string.conn_warning_local)
+                        binding.tvConnUrlLabel.text = getString(R.string.conn_label_local_url)
+                        binding.tvTunnelUrl.text = localUrl
+                        binding.btnCopyTunnel.isEnabled = true
+                        binding.btnCopyTunnel.setOnClickListener {
+                            copyText(getString(R.string.label_local_url), localUrl)
+                        }
+                    } else {
+                        val fixedUrl = (activity as? MainActivity)?.proxyService?.tunnelManager?.aliasUrl
+                        activeUrl = fixedUrl ?: tunnelUrl
+                        binding.tvConnWarning.text = getString(R.string.conn_warning_tunnel)
+                        binding.tvConnUrlLabel.text = getString(R.string.conn_label_tunnel_url)
+                        binding.tvTunnelUrl.text = fixedUrl ?: (tunnelUrl ?: getString(R.string.conn_generating_tunnel))
+                        binding.btnCopyTunnel.isEnabled = !fixedUrl.isNullOrBlank()
+                        binding.btnCopyTunnel.setOnClickListener {
+                            if (!fixedUrl.isNullOrBlank()) copyText(getString(R.string.label_fixed_url), fixedUrl)
+                        }
                     }
 
                     binding.tvProxyPassword.text = password
-
                     binding.btnOpenBrowser.isEnabled = running
                     binding.btnOpenBrowser.setOnClickListener {
                         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:${cfg.port}")))
                     }
-
                     binding.btnCopyPassword.setOnClickListener {
-                        copyText("Contraseña de MediaFlow", password)
+                        copyText(getString(R.string.label_password), password)
                     }
 
-                    if (running && tunnelUrl != null && tunnelReady && showActivatedDialogOnNextRunning) {
+                    if (isConnected && !activeUrl.isNullOrBlank() && showActivatedDialogOnNextRunning) {
                         showActivatedDialogOnNextRunning = false
-                        showActivatedDialog(fixedUrl ?: tunnelUrl, password)
+                        showActivatedDialog(activeUrl, password, localOnly)
                     }
                 }
             }
         }
 
-        // Periodic UI refresh so remaining time and "+6 h" button stay accurate.
+        // Periodic UI refresh so remaining time and "+6h" button stay accurate.
         viewLifecycleOwner.lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
                     delay(60_000L)
                     if (_binding != null && vm.isRunning.value) {
-                        updateStatusTexts(true, vm.tunnelUrl.value, vm.tunnelReady.value)
-                        updateExtendButtonState(true)
+                        val localOnly = latestConfig.localOnlyMode
+                        val tunnelUrl = vm.tunnelUrl.value
+                        val tunnelReady = vm.tunnelReady.value
+                        val isConnected = localOnly || (tunnelUrl != null && tunnelReady)
+                        updateStatusTexts(true, localOnly, tunnelUrl, tunnelReady)
+                        updateExtendButtonState(isConnected)
                     }
                 }
             }
@@ -172,7 +222,7 @@ class StatusFragment : Fragment() {
         binding.btnExportLogs.setOnClickListener {
             val text = vm.logs.value.joinToString("\n")
             if (text.isBlank()) {
-                Toast.makeText(requireContext(), "No hay registro para exportar", Toast.LENGTH_SHORT).show()
+                Toast.makeText(requireContext(), getString(R.string.toast_no_logs), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             val ctx = requireContext()
@@ -186,7 +236,7 @@ class StatusFragment : Fragment() {
                 clipData = ClipData.newRawUri("MediaFlow Local Logs", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(send, "Exportar registro"))
+            startActivity(Intent.createChooser(send, getString(R.string.chooser_export_logs)))
         }
     }
 
@@ -199,23 +249,24 @@ class StatusFragment : Fragment() {
         }
     }
 
-    private fun updateExtendButtonState(running: Boolean) {
-        if (_binding == null) return
-        val canExtend = running && AdSessionManager.canExtendSession(requireContext())
+    private fun updateExtendButtonState(isConnected: Boolean) {
+        if (_binding == null || !isAdded) return
+        val canExtend = isConnected && AdSessionManager.canExtendSession(requireContext())
         binding.btnExtendSession.visibility = if (canExtend) View.VISIBLE else View.GONE
     }
 
     private data class StatusUiState(
         val running: Boolean,
-        val config: com.mediaflow.proxy.ProxyConfig,
+        val config: ProxyConfig,
         val tunnelUrl: String?,
         val tunnelReady: Boolean,
     )
 
-    private fun updateStatusTexts(running: Boolean, tunnelUrl: String?, tunnelReady: Boolean) {
+    private fun updateStatusTexts(running: Boolean, localOnly: Boolean, tunnelUrl: String?, tunnelReady: Boolean) {
         if (_binding == null || !isAdded) return
         val dotColor = when {
             !running -> "#F44336"
+            localOnly -> "#4CAF50"
             tunnelUrl == null -> "#F9A825"
             !tunnelReady -> "#FB8C00"
             else -> "#4CAF50"
@@ -223,68 +274,76 @@ class StatusFragment : Fragment() {
         binding.statusDot.background?.mutate()?.setTint(Color.parseColor(dotColor))
 
         binding.tvStatus.text = when {
-            !running -> "Detenido"
-            tunnelUrl == null -> "Activo (iniciando túnel…)"
-            !tunnelReady -> "Conectando DNS…"
-            else -> "Activo con túnel público"
+            !running -> getString(R.string.status_stopped)
+            localOnly -> getString(R.string.status_active_local)
+            tunnelUrl == null -> getString(R.string.status_starting_tunnel)
+            !tunnelReady -> getString(R.string.status_connecting_dns)
+            else -> getString(R.string.status_active_tunnel)
         }
         binding.tvSubtitle.text = if (running) {
             when {
-                tunnelUrl == null ->
-                    "Conectando al servicio público de túnel."
-                !tunnelReady ->
-                    "Al ser un servicio público, puede tardar varios minutos en estar disponible. No cierres la app."
+                localOnly -> {
+                    val remaining = AdSessionManager.remainingFormatted(requireContext())
+                    getString(R.string.subtitle_active_local, remaining)
+                }
+                tunnelUrl == null -> getString(R.string.subtitle_starting_tunnel)
+                !tunnelReady -> getString(R.string.subtitle_connecting_dns)
                 else -> {
                     val remaining = AdSessionManager.remainingFormatted(requireContext())
-                    "Sesión activa: $remaining restantes · Reproducción directa lista en tu celular, TV o PC."
+                    getString(R.string.subtitle_active_tunnel, remaining)
                 }
             }
         } else {
-            "Pulsa Activar MediaFlow para iniciar la conexión."
+            getString(R.string.subtitle_stopped)
         }
     }
 
     private fun refreshRunningSubtitle() {
         if (_binding == null || !isAdded) return
         val running = vm.isRunning.value
+        val localOnly = latestConfig.localOnlyMode
+        val tunnelUrl = vm.tunnelUrl.value
+        val tunnelReady = vm.tunnelReady.value
+        val isConnected = running && (localOnly || (tunnelUrl != null && tunnelReady))
         if (running) {
-            updateStatusTexts(true, vm.tunnelUrl.value, vm.tunnelReady.value)
+            updateStatusTexts(true, localOnly, tunnelUrl, tunnelReady)
         }
-        updateExtendButtonState(running)
+        updateExtendButtonState(isConnected)
     }
 
     private fun extendSessionWithAd() {
         val act = activity ?: return
         if (!AdSessionManager.canExtendSession(act)) {
-            updateExtendButtonState(vm.isRunning.value)
+            refreshRunningSubtitle()
             return
         }
         val useDirectLink = AdSessionManager.shouldUseDirectLinkForExtend(act)
         val format = if (useDirectLink) AdSessionManager.FORMAT_DIRECTLINK else AdSessionManager.FORMAT_VIGNETTE
         binding.btnExtendSession.isEnabled = false
-        binding.btnExtendSession.text = "Cargando anuncio…"
+        binding.btnExtendSession.text = getString(R.string.btn_loading_ad)
 
         val resetExtendBtn = {
-            if (_binding != null) {
+            if (_binding != null && isAdded) {
                 binding.btnExtendSession.isEnabled = true
-                binding.btnExtendSession.text = "+6 h viendo un anuncio (máx. 12 h)"
+                binding.btnExtendSession.text = getString(R.string.btn_extend_session)
             }
         }
 
         MonetagAds.showRequiredAdThenRun(
             activity = act,
-            title = "Sumar +6 h (máx. 12 h)",
+            title = getString(R.string.ad_title_extend),
             useDirectLink = useDirectLink,
-            continueLabel = "✓ Sumar tiempo",
+            continueLabel = getString(R.string.ad_btn_add_time),
             onSuccess = {
                 AdSessionManager.extendSession(act, AdSessionManager.BASE_SESSION_DURATION_MS, format)
+                (act as? MainActivity)?.proxyService?.rescheduleSessionExpiry()
                 resetExtendBtn()
                 refreshRunningSubtitle()
                 if (isAdded) {
                     val remaining = AdSessionManager.remainingFormatted(requireContext())
                     Toast.makeText(
                         requireContext(),
-                        "¡Tiempo sumado! Sesión activa: $remaining restantes.",
+                        getString(R.string.toast_ad_extend_ok, remaining),
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -294,7 +353,7 @@ class StatusFragment : Fragment() {
                 if (isAdded) {
                     Toast.makeText(
                         requireContext(),
-                        "No se sumó tiempo: completa el anuncio (desactiva bloqueadores/DNS si los usas).",
+                        getString(R.string.toast_ad_extend_fail),
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -333,19 +392,19 @@ class StatusFragment : Fragment() {
     private fun runSingleAdActivation(svc: ProxyService?) {
         val act = activity ?: return
         binding.btnToggle.isEnabled = false
-        binding.btnToggle.text = "Cargando anuncio…"
+        binding.btnToggle.text = getString(R.string.btn_loading_ad)
 
         val resetButton = {
-            if (_binding != null) {
+            if (_binding != null && isAdded) {
                 binding.btnToggle.isEnabled = true
                 if (!vm.isRunning.value) {
-                    binding.btnToggle.text = "Activar MediaFlow"
+                    binding.btnToggle.text = getString(R.string.btn_start)
                 }
             }
         }
 
         val onAdSuccess = {
-            AdSessionManager.grantSession(
+            AdSessionManager.grantPendingSession(
                 act,
                 AdSessionManager.BASE_SESSION_DURATION_MS,
                 AdSessionManager.FORMAT_VIGNETTE,
@@ -360,22 +419,21 @@ class StatusFragment : Fragment() {
             if (isAdded) {
                 Toast.makeText(
                     requireContext(),
-                    "No se activó: completa el anuncio (desactiva bloqueadores/DNS si los usas).",
+                    getString(R.string.toast_ad_activate_fail),
                     Toast.LENGTH_LONG
                 ).show()
             }
         }
 
-        // Use Start.io immediately only if already preloaded (0ms wait when no fill).
         StartIoAds.showIfReadyThenRun(act) { startIoShown ->
             if (startIoShown) {
                 onAdSuccess()
             } else {
                 MonetagAds.showRequiredAdThenRun(
                     activity = act,
-                    title = "Activar sesión de 6 h",
+                    title = getString(R.string.ad_title_6h),
                     useDirectLink = false,
-                    continueLabel = "✓ Activar 6 horas",
+                    continueLabel = getString(R.string.ad_btn_activate_6h),
                     onSuccess = onAdSuccess,
                     onFailed = onAdFailed,
                 )
@@ -386,13 +444,13 @@ class StatusFragment : Fragment() {
     private fun runDoubleAdActivation(svc: ProxyService?) {
         val act = activity ?: return
         binding.btnToggle.isEnabled = false
-        binding.btnToggle.text = "Cargando anuncio…"
+        binding.btnToggle.text = getString(R.string.btn_loading_ad)
 
         val resetButton = {
-            if (_binding != null) {
+            if (_binding != null && isAdded) {
                 binding.btnToggle.isEnabled = true
                 if (!vm.isRunning.value) {
-                    binding.btnToggle.text = "Activar MediaFlow"
+                    binding.btnToggle.text = getString(R.string.btn_start)
                 }
             }
         }
@@ -400,7 +458,7 @@ class StatusFragment : Fragment() {
         MonetagAds.showDoubleAdThenRun(
             activity = act,
             onCompleteBoth = {
-                AdSessionManager.grantSession(
+                AdSessionManager.grantPendingSession(
                     act,
                     AdSessionManager.MAX_SESSION_DURATION_MS,
                     AdSessionManager.FORMAT_DIRECTLINK,
@@ -410,8 +468,7 @@ class StatusFragment : Fragment() {
                 startProxyNow(svc)
             },
             onCompleteFirstOnly = {
-                // Keep the 6 hours earned from the first completed ad so users aren't penalized.
-                AdSessionManager.grantSession(
+                AdSessionManager.grantPendingSession(
                     act,
                     AdSessionManager.BASE_SESSION_DURATION_MS,
                     AdSessionManager.FORMAT_VIGNETTE,
@@ -420,7 +477,7 @@ class StatusFragment : Fragment() {
                 if (isAdded) {
                     Toast.makeText(
                         requireContext(),
-                        "Completaste el 1er anuncio: MediaFlow activado por 6 horas.",
+                        getString(R.string.toast_ad_first_only),
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -432,7 +489,7 @@ class StatusFragment : Fragment() {
                 if (isAdded) {
                     Toast.makeText(
                         requireContext(),
-                        "No se activó: completa el anuncio (desactiva bloqueadores/DNS si los usas).",
+                        getString(R.string.toast_ad_activate_fail),
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -441,8 +498,6 @@ class StatusFragment : Fragment() {
     }
 
     private fun startProxyNow(svc: ProxyService?) {
-        // Always promote ProxyService to a started foreground service so Android
-        // keeps it alive after the user swipes the app away from Recent Apps.
         val intent = Intent(requireContext(), ProxyService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             requireContext().startForegroundService(intent)
@@ -456,46 +511,44 @@ class StatusFragment : Fragment() {
 
     private fun requireBatteryExemption(svc: ProxyService?) {
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Permiso necesario")
-            .setMessage(
-                "Para que Android no cierre MediaFlow en segundo plano, " +
-                    "pulsa 'Permitir' y desactiva el ahorro de batería para esta app.\n\n" +
-                    "Así tus videos no se cortarán al cambiar a Stremio."
-            )
+            .setTitle(getString(R.string.dialog_battery_title))
+            .setMessage(getString(R.string.dialog_battery_msg))
             .setCancelable(false)
-            .setPositiveButton("Permitir") { _, _ ->
+            .setPositiveButton(getString(R.string.btn_allow)) { _, _ ->
                 awaitingBatteryExemptionForSvc = svc
                 BatteryOptimization.requestExemption(requireContext())
             }
-            .setNegativeButton("Cancelar") { _, _ ->
+            .setNegativeButton(getString(R.string.btn_cancel)) { _, _ ->
                 Toast.makeText(
                     requireContext(),
-                    "No se activó: se necesita quitar el ahorro de batería.",
+                    getString(R.string.toast_battery_cancelled),
                     Toast.LENGTH_LONG
                 ).show()
             }
             .show()
     }
 
-    private fun showActivatedDialog(tunnelUrl: String, password: String) {
+    private fun showActivatedDialog(url: String, password: String, localOnly: Boolean) {
         if (!isAdded) return
+        val msg = getString(
+            if (localOnly) R.string.dialog_activated_msg_local else R.string.dialog_activated_msg_tunnel,
+            url,
+            password,
+        )
+        val urlLabel = getString(if (localOnly) R.string.label_local_url else R.string.label_fixed_url)
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle("¡MediaFlow está activo!")
-            .setMessage(
-                "Mantén el celular conectado a internet para que funcione en tu celular, TV o PC.\n\n" +
-                    "URL fija para Stremio (nunca cambia):\n$tunnelUrl\n\n" +
-                    "Contraseña:\n$password"
-            )
-            .setPositiveButton("Copiar URL") { _, _ -> copyText("URL fija de MediaFlow", tunnelUrl) }
-            .setNeutralButton("Copiar clave") { _, _ -> copyText("Contraseña de MediaFlow", password) }
-            .setNegativeButton("Cerrar", null)
+            .setTitle(getString(R.string.dialog_activated_title))
+            .setMessage(msg)
+            .setPositiveButton(getString(R.string.btn_copy_url)) { _, _ -> copyText(urlLabel, url) }
+            .setNeutralButton(getString(R.string.btn_copy_password)) { _, _ -> copyText(getString(R.string.label_password), password) }
+            .setNegativeButton(getString(R.string.btn_close), null)
             .show()
     }
 
     private fun copyText(label: String, text: String) {
         val cm = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText(label, text))
-        Toast.makeText(requireContext(), "$label copiada", Toast.LENGTH_SHORT).show()
+        Toast.makeText(requireContext(), getString(R.string.toast_copied, label), Toast.LENGTH_SHORT).show()
     }
 
     override fun onResume() {
@@ -507,7 +560,7 @@ class StatusFragment : Fragment() {
         } else {
             Toast.makeText(
                 requireContext(),
-                "No se quitó el ahorro de batería — MediaFlow no se activó.",
+                getString(R.string.toast_battery_not_disabled),
                 Toast.LENGTH_LONG
             ).show()
         }

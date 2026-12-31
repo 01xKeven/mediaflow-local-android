@@ -15,7 +15,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Básico"
+            android:text="@string/cfg_section_basic"
             android:textStyle="bold"
             android:textSize="14sp"
             android:layout_marginBottom="8dp" />
@@ -23,7 +23,7 @@
         <com.google.android.material.textfield.TextInputLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Host de escucha"
+            android:hint="@string/cfg_hint_host"
             android:layout_marginBottom="8dp">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/et_host"
@@ -36,7 +36,7 @@
         <com.google.android.material.textfield.TextInputLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Puerto de escucha"
+            android:hint="@string/cfg_hint_port"
             android:layout_marginBottom="8dp">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/et_port"
@@ -49,7 +49,7 @@
         <com.google.android.material.textfield.TextInputLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Contraseña de API"
+            android:hint="@string/cfg_hint_api_password"
             app:endIconMode="password_toggle"
             android:layout_marginBottom="8dp">
             <com.google.android.material.textfield.TextInputEditText
@@ -69,7 +69,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Iniciar automáticamente al encender" />
+                android:text="@string/cfg_auto_start" />
             <com.google.android.material.switchmaterial.SwitchMaterial
                 android:id="@+id/switch_auto_start"
                 android:layout_width="wrap_content"
@@ -80,7 +80,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Red"
+            android:text="@string/cfg_section_network"
             android:textStyle="bold"
             android:textSize="14sp"
             android:layout_marginBottom="8dp" />
@@ -88,7 +88,7 @@
         <com.google.android.material.textfield.TextInputLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Tiempo de espera de conexión (segundos)"
+            android:hint="@string/cfg_hint_timeout"
             android:layout_marginBottom="8dp">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/et_connect_timeout"
@@ -101,7 +101,7 @@
         <com.google.android.material.textfield.TextInputLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Tamaño de búfer (KB)"
+            android:hint="@string/cfg_hint_buffer"
             android:layout_marginBottom="8dp">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/et_buffer_size"
@@ -121,7 +121,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Seguir redirecciones" />
+                android:text="@string/cfg_follow_redirects" />
             <com.google.android.material.switchmaterial.SwitchMaterial
                 android:id="@+id/switch_follow_redirects"
                 android:layout_width="wrap_content"
@@ -138,7 +138,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Enrutar todo el tráfico por proxy" />
+                android:text="@string/cfg_all_proxy" />
             <com.google.android.material.switchmaterial.SwitchMaterial
                 android:id="@+id/switch_all_proxy"
                 android:layout_width="wrap_content"
@@ -149,7 +149,7 @@
             android:id="@+id/til_proxy_url"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="URL de proxy por defecto (ej. http://proxy:8080)"
+            android:hint="@string/cfg_hint_proxy_url"
             android:visibility="gone"
             android:layout_marginBottom="8dp">
             <com.google.android.material.textfield.TextInputEditText
@@ -162,7 +162,7 @@
         <com.google.android.material.textfield.TextInputLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Rutas de transporte (JSON)"
+            android:hint="@string/cfg_hint_transport_routes"
             android:layout_marginBottom="16dp">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/et_transport_routes"
@@ -177,7 +177,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="HLS"
+            android:text="@string/cfg_section_hls"
             android:textStyle="bold"
             android:textSize="14sp"
             android:layout_marginBottom="8dp" />
@@ -185,7 +185,7 @@
         <com.google.android.material.textfield.TextInputLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Segmentos de prebúfer"
+            android:hint="@string/cfg_hint_hls_prebuffer"
             android:layout_marginBottom="8dp">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/et_hls_prebuffer"
@@ -198,7 +198,7 @@
         <com.google.android.material.textfield.TextInputLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Duración caché de segmentos (segundos)"
+            android:hint="@string/cfg_hint_hls_cache_ttl"
             android:layout_marginBottom="16dp">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/et_hls_cache_ttl"
@@ -212,7 +212,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="DASH / MPD"
+            android:text="@string/cfg_section_mpd"
             android:textStyle="bold"
             android:textSize="14sp"
             android:layout_marginBottom="8dp" />
@@ -220,7 +220,7 @@
         <com.google.android.material.textfield.TextInputLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Profundidad de lista en vivo (segmentos)"
+            android:hint="@string/cfg_hint_mpd_depth"
             android:layout_marginBottom="8dp">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/et_mpd_depth"
@@ -240,7 +240,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Convertir DASH a MPEG-TS" />
+                android:text="@string/cfg_mpd_remux" />
             <com.google.android.material.switchmaterial.SwitchMaterial
                 android:id="@+id/switch_mpd_remux"
                 android:layout_width="wrap_content"
@@ -251,7 +251,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Telegram (opcional)"
+            android:text="@string/cfg_section_telegram"
             android:textStyle="bold"
             android:textSize="14sp"
             android:layout_marginBottom="8dp" />
@@ -259,7 +259,7 @@
         <com.google.android.material.textfield.TextInputLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="API ID"
+            android:hint="@string/cfg_hint_tg_api_id"
             android:layout_marginBottom="8dp">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/et_tg_api_id"
@@ -271,7 +271,7 @@
         <com.google.android.material.textfield.TextInputLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="API Hash"
+            android:hint="@string/cfg_hint_tg_api_hash"
             android:layout_marginBottom="8dp">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/et_tg_api_hash"
@@ -283,7 +283,7 @@
         <com.google.android.material.textfield.TextInputLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Cadena de sesión"
+            android:hint="@string/cfg_hint_tg_session"
             android:layout_marginBottom="8dp">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/et_tg_session"
@@ -297,7 +297,7 @@
         <com.google.android.material.textfield.TextInputLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Máximo de conexiones paralelas"
+            android:hint="@string/cfg_hint_tg_max_conn"
             android:layout_marginBottom="24dp">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/et_tg_max_connections"
@@ -311,7 +311,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Acestream (opcional)"
+            android:text="@string/cfg_section_acestream"
             android:textStyle="bold"
             android:textSize="14sp"
             android:layout_marginBottom="8dp" />
@@ -319,7 +319,7 @@
         <com.google.android.material.textfield.TextInputLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Host del motor (por defecto 127.0.0.1)"
+            android:hint="@string/cfg_hint_ace_host"
             android:layout_marginBottom="8dp">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/et_acestream_host"
@@ -332,7 +332,7 @@
         <com.google.android.material.textfield.TextInputLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Puerto del motor (por defecto 6878)"
+            android:hint="@string/cfg_hint_ace_port"
             android:layout_marginBottom="8dp">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/et_acestream_port"
@@ -345,7 +345,7 @@
         <com.google.android.material.textfield.TextInputLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Token de acceso del motor (opcional)"
+            android:hint="@string/cfg_hint_ace_token"
             app:endIconMode="password_toggle"
             android:layout_marginBottom="16dp">
             <com.google.android.material.textfield.TextInputEditText
@@ -359,7 +359,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Registro"
+            android:text="@string/cfg_section_logging"
             android:textAppearance="?attr/textAppearanceTitleMedium"
             android:layout_marginTop="16dp"
             android:layout_marginBottom="8dp" />
@@ -368,7 +368,7 @@
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Nivel de registro"
+            android:hint="@string/cfg_hint_log_level"
             android:layout_marginBottom="8dp">
             <AutoCompleteTextView
                 android:id="@+id/et_log_level"
@@ -384,7 +384,7 @@
             android:id="@+id/btn_save"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Guardar" />
+            android:text="@string/cfg_btn_save" />
 
         <!-- ── Importar / Exportar ───────────────────────────────────── -->
         <LinearLayout
@@ -399,7 +399,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_marginEnd="6dp"
-                android:text="Importar"
+                android:text="@string/cfg_btn_import"
                 style="@style/Widget.Material3.Button.OutlinedButton" />
 
             <com.google.android.material.button.MaterialButton
@@ -408,7 +408,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_marginStart="6dp"
-                android:text="Exportar"
+                android:text="@string/btn_export"
                 style="@style/Widget.Material3.Button.OutlinedButton" />
         </LinearLayout>
 
@@ -418,7 +418,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:gravity="center"
-            android:text="¡Guardado!"
+            android:text="@string/cfg_saved"
             android:textColor="@color/material_on_surface_emphasis_medium"
             android:visibility="gone" />
 
@@ -428,7 +428,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="Buscar actualizaciones"
+            android:text="@string/update_btn_check"
             style="@style/Widget.Material3.Button.OutlinedButton" />
 
     </LinearLayout>

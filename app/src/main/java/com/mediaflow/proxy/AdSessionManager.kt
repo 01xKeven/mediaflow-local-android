@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit
 object AdSessionManager {
     private const val PREFS_NAME = "mediaflow_ad_session"
     private const val KEY_SESSION_EXPIRES_AT = "session_expires_at"
+    private const val KEY_PENDING_DURATION_MS = "pending_duration_ms"
     private const val KEY_LAST_AD_COMPLETED_AT = "last_ad_completed_at"
     private const val KEY_LAST_AD_FORMAT = "last_ad_format"
 
@@ -35,6 +36,46 @@ object AdSessionManager {
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    /**
+     * Stores the earned duration WITHOUT starting the countdown yet.
+     * Call [commitPendingSession] once the proxy/tunnel is actually connected.
+     */
+    fun grantPendingSession(
+        context: Context,
+        durationMs: Long = BASE_SESSION_DURATION_MS,
+        lastFormat: String = FORMAT_VIGNETTE,
+    ) {
+        val now = System.currentTimeMillis()
+        val capped = durationMs.coerceIn(BASE_SESSION_DURATION_MS, MAX_SESSION_DURATION_MS)
+        prefs(context).edit()
+            .putLong(KEY_SESSION_EXPIRES_AT, 0L)
+            .putLong(KEY_PENDING_DURATION_MS, capped)
+            .putLong(KEY_LAST_AD_COMPLETED_AT, now)
+            .putString(KEY_LAST_AD_FORMAT, lastFormat)
+            .apply()
+    }
+
+    /**
+     * Starts the session countdown from [now] if a pending session exists.
+     * Returns true if a pending session was committed.
+     */
+    fun commitPendingSession(context: Context): Boolean {
+        val p = prefs(context)
+        val pending = p.getLong(KEY_PENDING_DURATION_MS, 0L)
+        if (pending <= 0L) return false
+        val now = System.currentTimeMillis()
+        val capped = pending.coerceIn(BASE_SESSION_DURATION_MS, MAX_SESSION_DURATION_MS)
+        p.edit()
+            .putLong(KEY_SESSION_EXPIRES_AT, now + capped)
+            .putLong(KEY_PENDING_DURATION_MS, 0L)
+            .apply()
+        return true
+    }
+
+    fun pendingDurationMs(context: Context): Long {
+        return prefs(context).getLong(KEY_PENDING_DURATION_MS, 0L).coerceAtLeast(0L)
+    }
+
     fun grantSession(
         context: Context,
         durationMs: Long = BASE_SESSION_DURATION_MS,
@@ -44,6 +85,7 @@ object AdSessionManager {
         val capped = durationMs.coerceIn(BASE_SESSION_DURATION_MS, MAX_SESSION_DURATION_MS)
         prefs(context).edit()
             .putLong(KEY_SESSION_EXPIRES_AT, now + capped)
+            .putLong(KEY_PENDING_DURATION_MS, 0L)
             .putLong(KEY_LAST_AD_COMPLETED_AT, now)
             .putString(KEY_LAST_AD_FORMAT, lastFormat)
             .apply()
@@ -90,7 +132,7 @@ object AdSessionManager {
     }
 
     fun isSessionActive(context: Context): Boolean {
-        return remainingMs(context) > 0L
+        return remainingMs(context) > 0L || pendingDurationMs(context) > 0L
     }
 
     fun remainingMs(context: Context): Long {

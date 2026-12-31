@@ -1,4 +1,190 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MediaFlow Local</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_metrics">Metrics</string>
+
+    <!-- Status screen -->
+    <string name="status_stopped">Stopped</string>
+    <string name="status_starting_tunnel">Active (starting tunnel…)</string>
+    <string name="status_connecting_dns">Connecting DNS…</string>
+    <string name="status_active_tunnel">Active with public tunnel</string>
+    <string name="status_active_local">Active on local network</string>
+
+    <string name="subtitle_stopped">Tap Start MediaFlow to begin the connection.</string>
+    <string name="subtitle_starting_tunnel">Connecting to the public tunnel service.</string>
+    <string name="subtitle_connecting_dns">Since it is a public service, it may take several minutes to become available. Do not close the app.</string>
+    <string name="subtitle_active_tunnel">Active session: %1$s left · Direct playback ready on your phone, TV, or PC.</string>
+    <string name="subtitle_active_local">Active session: %1$s left · Ready on this phone and devices on the same Wi-Fi.</string>
+
+    <string name="mode_tunnel">Public tunnel</string>
+    <string name="mode_local">Local only</string>
+    <string name="mode_tunnel_desc">Works on any network and with all addons (may take a few minutes to connect).</string>
+    <string name="mode_local_desc">Starts instantly without Cloudflare. Only works on this phone or same Wi-Fi.</string>
+
+    <string name="btn_start">Start MediaFlow</string>
+    <string name="btn_stop">Stop MediaFlow</string>
+    <string name="btn_retry_tunnel">Retry tunnel</string>
+    <string name="btn_extend_session">+6h by watching an ad (max. 12h)</string>
+    <string name="btn_open_browser">Test in browser</string>
+    <string name="btn_loading_ad">Loading ad…</string>
+
+    <string name="conn_warning_tunnel">Keep your phone connected to the internet so it works on your phone, TV, or PC.</string>
+    <string name="conn_warning_local">Keep your phone connected to the same Wi-Fi network as your other devices.</string>
+    <string name="conn_label_tunnel_url">Fixed URL for Stremio (never changes)</string>
+    <string name="conn_label_local_url">Local URL for Stremio (same Wi-Fi)</string>
+    <string name="conn_generating_tunnel">Generating public tunnel…</string>
+    <string name="conn_label_password">Password</string>
+    <string name="btn_copy">Copy</string>
+
+    <string name="label_log">Log</string>
+    <string name="btn_export">Export</string>
+    <string name="btn_clear">Clear</string>
+    <string name="toast_no_logs">No logs to export</string>
+    <string name="chooser_export_logs">Export log</string>
+    <string name="toast_retrying_tunnel">Requesting a new tunnel…</string>
+
+    <string name="label_fixed_url">MediaFlow fixed URL</string>
+    <string name="label_local_url">MediaFlow local URL</string>
+    <string name="label_password">MediaFlow password</string>
+    <string name="toast_copied">%1$s copied</string>
+
+    <!-- Activation dialog -->
+    <string name="dialog_activate_title">Start MediaFlow</string>
+    <string name="dialog_activate_subtitle">Choose your session length</string>
+    <string name="dialog_option_6h_title">6 hours</string>
+    <string name="dialog_option_6h_sub">1 ad · 30s</string>
+    <string name="dialog_option_12h_title">12 hours</string>
+    <string name="dialog_option_12h_badge">2x time</string>
+    <string name="dialog_option_12h_sub">2 ads · 60s</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="btn_close">Close</string>
+
+    <!-- Activated dialog -->
+    <string name="dialog_activated_title">MediaFlow is active!</string>
+    <string name="dialog_activated_msg_tunnel">Keep your phone connected to the internet so it works on your phone, TV, or PC.\n\nFixed URL for Stremio (never changes):\n%1$s\n\nPassword:\n%2$s</string>
+    <string name="dialog_activated_msg_local">Keep your phone connected to the same Wi-Fi network as your other devices.\n\nLocal URL for Stremio:\n%1$s\n\nPassword:\n%2$s</string>
+    <string name="btn_copy_url">Copy URL</string>
+    <string name="btn_copy_password">Copy password</string>
+
+    <!-- Battery permission dialog -->
+    <string name="dialog_battery_title">Permission required</string>
+    <string name="dialog_battery_msg">To keep Android from closing MediaFlow in the background, tap Allow and disable battery optimization for this app.\n\nThat way playback will not stop when you switch to Stremio.</string>
+    <string name="btn_allow">Allow</string>
+    <string name="toast_battery_cancelled">Not started: battery optimization must be disabled.</string>
+    <string name="toast_battery_not_disabled">Battery optimization was not disabled — MediaFlow was not started.</string>
+
+    <!-- Ad flow & Monetag -->
+    <string name="ad_banner_title">Ad</string>
+    <string name="ad_title_6h">Activate 6h session</string>
+    <string name="ad_title_extend">Add +6h (max. 12h)</string>
+    <string name="ad_title_step1">Ad 1 of 2 · 6h secured</string>
+    <string name="ad_title_step2">Ad 2 of 2 · last one for 12h!</string>
+    <string name="ad_btn_continue">✓ Continue</string>
+    <string name="ad_btn_activate_6h">✓ Activate 6 hours</string>
+    <string name="ad_btn_activate_12h">✓ Activate 12 hours</string>
+    <string name="ad_btn_go_step2">Go to ad 2 →</string>
+    <string name="ad_btn_add_time">✓ Add time</string>
+    <string name="ad_loading">Loading…</string>
+    <string name="ad_wait_seconds">Wait %1$ds…</string>
+    <string name="ad_error_title">Could not load the ad</string>
+    <string name="ad_error_body">It looks like there is no connection or an ad blocker (such as uBlock, AdGuard DNS, NextDNS, or Private DNS) is blocking the ad.\n\nDisable it for a moment and tap Retry.</string>
+    <string name="ad_btn_retry">Retry</string>
+    <string name="ad_btn_close_x">✕ Close</string>
+    <string name="ad_dl_prompt">The ad will open in your browser.\nStay there for at least %1$ds and return to MediaFlow Local.</string>
+    <string name="ad_dl_waiting">Waiting in browser…\nReturn to MediaFlow Local once you complete %1$ds.</string>
+    <string name="ad_dl_short">You spent %1$ds in the browser.\nYou need %2$ds more — reopen the ad and complete %3$ds.</string>
+    <string name="ad_dl_btn_open">Open ad</string>
+    <string name="ad_dl_btn_reopen">Reopen ad</string>
+    <string name="ad_dl_open_error">Could not open the browser to show the ad.</string>
+    <string name="toast_ad_extend_ok">Time added! Active session: %1$s left.</string>
+    <string name="toast_ad_extend_fail">Time not added: complete the ad (disable ad blockers/DNS if used).</string>
+    <string name="toast_ad_activate_fail">Not activated: complete the ad (disable ad blockers/DNS if used).</string>
+    <string name="toast_ad_first_only">1st ad completed: MediaFlow activated for 6 hours.</string>
+    <string name="ad_title_restart">Restart and apply changes</string>
+    <string name="toast_saved_no_restart">Saved, but the proxy was not restarted without completing the ad.</string>
+
+    <!-- Update dialogs -->
+    <string name="update_title_mandatory">Required update — v%1$s</string>
+    <string name="update_msg_mandatory">To keep using MediaFlow Local, please update to version v%1$s.</string>
+    <string name="update_btn_now">Update now</string>
+    <string name="update_btn_github">Open on GitHub</string>
+    <string name="update_perm_title">Permission required</string>
+    <string name="update_perm_msg">To install the required update, enable \"Install unknown apps\" for MediaFlow Local and return to the app.</string>
+    <string name="update_btn_settings">Open settings</string>
+    <string name="update_downloading">Downloading update v%1$s…</string>
+    <string name="update_download_error">Download error — check your connection and try again.</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_btn_check">Check for updates</string>
+    <string name="update_up_to_date">You already have the latest version!</string>
+
+    <!-- Notification / Service -->
+    <string name="notif_channel_name">MediaFlow Service</string>
+    <string name="notif_channel_desc">Keeps MediaFlow active in the background</string>
+    <string name="notif_title_running">MediaFlow active</string>
+    <string name="notif_title_stopped">MediaFlow Local</string>
+    <string name="notif_starting">Starting MediaFlow…</string>
+    <string name="notif_connecting_tunnel">Connecting public tunnel… please wait.</string>
+    <string name="notif_session_expired">Session expired — open the app and tap Start MediaFlow.</string>
+    <string name="notif_session_ended">Session ended. Tap to renew MediaFlow and keep watching.</string>
+    <string name="notif_start_failed">Could not start. Tap for details.</string>
+    <string name="notif_running_tunnel">Keep your phone connected to the internet for your phone, TV, or PC · %1$s</string>
+    <string name="notif_running_local">Active on local Wi-Fi · %1$s</string>
+    <string name="notif_action_stop">Stop</string>
+    <string name="notif_action_start">Start</string>
+    <string name="notif_action_quit">Quit</string>
+    <string name="notif_start_error">Failed to start: %1$s</string>
+
+    <!-- Config screen -->
+    <string name="cfg_section_basic">Basic</string>
+    <string name="cfg_hint_host">Listen host</string>
+    <string name="cfg_hint_port">Listen port</string>
+    <string name="cfg_hint_api_password">API password</string>
+    <string name="cfg_auto_start">Start automatically on boot</string>
+    <string name="cfg_section_network">Network</string>
+    <string name="cfg_hint_timeout">Connection timeout (seconds)</string>
+    <string name="cfg_hint_buffer">Buffer size (KB)</string>
+    <string name="cfg_follow_redirects">Follow redirects</string>
+    <string name="cfg_all_proxy">Route all traffic through proxy</string>
+    <string name="cfg_hint_proxy_url">Default proxy URL (e.g. http://proxy:8080)</string>
+    <string name="cfg_hint_transport_routes">Transport routes (JSON)</string>
+    <string name="cfg_section_hls">HLS</string>
+    <string name="cfg_hint_hls_prebuffer">Prebuffer segments</string>
+    <string name="cfg_hint_hls_cache_ttl">Segment cache TTL (seconds)</string>
+    <string name="cfg_section_mpd">DASH / MPD</string>
+    <string name="cfg_hint_mpd_depth">Live playlist depth (segments)</string>
+    <string name="cfg_mpd_remux">Remux DASH to MPEG-TS</string>
+    <string name="cfg_section_telegram">Telegram (optional)</string>
+    <string name="cfg_hint_tg_api_id">API ID</string>
+    <string name="cfg_hint_tg_api_hash">API Hash</string>
+    <string name="cfg_hint_tg_session">Session string</string>
+    <string name="cfg_hint_tg_max_conn">Max parallel connections</string>
+    <string name="cfg_section_acestream">Acestream (optional)</string>
+    <string name="cfg_hint_ace_host">Engine host (default 127.0.0.1)</string>
+    <string name="cfg_hint_ace_port">Engine port (default 6878)</string>
+    <string name="cfg_hint_ace_token">Engine access token (optional)</string>
+    <string name="cfg_section_logging">Logging</string>
+    <string name="cfg_hint_log_level">Log level</string>
+    <string name="cfg_btn_save">Save</string>
+    <string name="cfg_btn_import">Import</string>
+    <string name="cfg_saved">Saved!</string>
+    <string name="cfg_toast_imported">Config imported — tap Save to apply to the running proxy</string>
+    <string name="cfg_toast_import_error">Import error: %1$s</string>
+    <string name="cfg_toast_export_error">Export error: %1$s</string>
+    <string name="cfg_chooser_export">Export config</string>
+
+    <!-- Metrics screen -->
+    <string name="metrics_title">Proxy Metrics</string>
+    <string name="metrics_live">Live</string>
+    <string name="metrics_offline">Offline</string>
+    <string name="metrics_uptime">UPTIME</string>
+    <string name="metrics_total_reqs">TOTAL REQUESTS</string>
+    <string name="metrics_active_conns">ACTIVE CONNECTIONS</string>
+    <string name="metrics_bytes_out">DATA SENT</string>
+    <string name="metrics_by_type">REQUESTS BY TYPE</string>
+    <string name="metrics_stream">Direct stream</string>
+    <string name="metrics_not_running">Proxy is not running — start it from the Home tab.</string>
 </resources>

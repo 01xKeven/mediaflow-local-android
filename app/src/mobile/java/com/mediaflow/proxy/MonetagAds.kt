@@ -229,7 +229,7 @@ object MonetagAds {
             webView = webView,
             onNavigateHttp = { url ->
                 if (!activity.isFinishing && !activity.isDestroyed) {
-                    showInAppPageDialog(activity, url, "Anuncio")
+                    showInAppPageDialog(activity, url, activity.getString(R.string.ad_banner_title))
                 }
             },
         )
@@ -251,9 +251,9 @@ object MonetagAds {
     @SuppressLint("JavascriptInterface")
     fun showRequiredAdThenRun(
         activity: Activity,
-        title: String = "Activar sesión de 6 h",
+        title: String = activity.getString(R.string.ad_title_6h),
         useDirectLink: Boolean = false,
-        continueLabel: String = "✓ Continuar",
+        continueLabel: String = activity.getString(R.string.ad_btn_continue),
         onSuccess: () -> Unit,
         onFailed: () -> Unit,
     ) {
@@ -315,7 +315,7 @@ object MonetagAds {
         }
 
         val btnAction = MaterialButton(activity).apply {
-            text = "Cargando…"
+            text = activity.getString(R.string.ad_loading)
             textSize = 13f
             isEnabled = false
             setTextColor(Color.WHITE)
@@ -355,16 +355,14 @@ object MonetagAds {
         }
 
         val tvErrorTitle = TextView(activity).apply {
-            text = "No se pudo cargar el anuncio"
+            text = activity.getString(R.string.ad_error_title)
             textSize = 19f
             setTextColor(Color.parseColor("#111827"))
             gravity = Gravity.CENTER
         }
 
         val tvErrorBody = TextView(activity).apply {
-            text = "Parece que no hay conexión o que un bloqueador de anuncios " +
-                "(como uBlock, AdGuard DNS, NextDNS o DNS privado) está bloqueando el anuncio.\n\n" +
-                "Desactívalo un momento y pulsa Reintentar."
+            text = activity.getString(R.string.ad_error_body)
             textSize = 14f
             setTextColor(Color.parseColor("#4B5563"))
             gravity = Gravity.CENTER
@@ -372,7 +370,7 @@ object MonetagAds {
         }
 
         val btnRetry = MaterialButton(activity).apply {
-            text = "Reintentar"
+            text = activity.getString(R.string.ad_btn_retry)
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.parseColor("#2563EB"))
             layoutParams = LinearLayout.LayoutParams(
@@ -382,7 +380,7 @@ object MonetagAds {
         }
 
         val btnCancel = MaterialButton(activity).apply {
-            text = "Cancelar"
+            text = activity.getString(R.string.btn_cancel)
             setTextColor(Color.parseColor("#374151"))
             setBackgroundColor(Color.parseColor("#E5E7EB"))
             layoutParams = LinearLayout.LayoutParams(
@@ -441,7 +439,7 @@ object MonetagAds {
                     webView.visibility = View.GONE
                     errorPanel.visibility = View.VISIBLE
                     btnAction.isEnabled = true
-                    btnAction.text = "Cancelar"
+                    btnAction.text = activity.getString(R.string.btn_cancel)
                     btnAction.setBackgroundColor(Color.parseColor("#374151"))
                 }
             }
@@ -458,7 +456,7 @@ object MonetagAds {
                         override fun run() {
                             if (completed.get() || failed.get()) return
                             if (secondsLeft > 0) {
-                                btnAction.text = "Espera ${secondsLeft}s…"
+                                btnAction.text = activity.getString(R.string.ad_wait_seconds, secondsLeft)
                                 secondsLeft--
                                 mainHandler.postDelayed(this, 1000L)
                             } else {
@@ -486,7 +484,7 @@ object MonetagAds {
             errorPanel.visibility = View.GONE
             webView.visibility = View.VISIBLE
             btnAction.isEnabled = false
-            btnAction.text = "Cargando…"
+            btnAction.text = activity.getString(R.string.ad_loading)
             btnAction.setBackgroundColor(Color.parseColor("#374151"))
 
             val timeout = Runnable {
@@ -620,8 +618,7 @@ object MonetagAds {
         }
 
         val tvMessage = TextView(activity).apply {
-            text = "Se abrirá el anuncio en tu navegador.\n" +
-                "Quédate ahí al menos $REQUIRED_WAIT_SECONDS s y vuelve a MediaFlow Local."
+            text = activity.getString(R.string.ad_dl_prompt, REQUIRED_WAIT_SECONDS)
             textSize = 15f
             setTextColor(
                 MaterialColors.getColor(
@@ -637,8 +634,8 @@ object MonetagAds {
             .setTitle(title)
             .setView(tvMessage)
             .setCancelable(false)
-            .setPositiveButton("Abrir anuncio", null)
-            .setNegativeButton("Cancelar") { _, _ -> finishFailed() }
+            .setPositiveButton(activity.getString(R.string.ad_dl_btn_open), null)
+            .setNegativeButton(activity.getString(R.string.btn_cancel)) { _, _ -> finishFailed() }
             .create()
         dialog.setCanceledOnTouchOutside(false)
         dialogRef = dialog
@@ -650,13 +647,12 @@ object MonetagAds {
                 }
                 waitingForBrowser.set(true)
                 pauseStartedAt = SystemClock.elapsedRealtime()
-                tvMessage.text = "Esperando en el navegador…\n" +
-                    "Vuelve a MediaFlow Local cuando cumplas los $REQUIRED_WAIT_SECONDS s."
+                tvMessage.text = activity.getString(R.string.ad_dl_waiting, REQUIRED_WAIT_SECONDS)
                 activity.startActivity(intent)
             } catch (_: Throwable) {
                 Toast.makeText(
                     activity,
-                    "No se pudo abrir el navegador para mostrar el anuncio.",
+                    activity.getString(R.string.ad_dl_open_error),
                     Toast.LENGTH_LONG,
                 ).show()
                 finishFailed()
@@ -682,9 +678,14 @@ object MonetagAds {
                     } else {
                         val doneSec = (accumulatedAwayMs / 1000L).toInt()
                         val leftSec = ((requiredMs - accumulatedAwayMs + 999L) / 1000L).toInt()
-                        tvMessage.text = "Estuviste $doneSec s en el navegador.\n" +
-                            "Te faltan $leftSec s — vuelve a abrir el anuncio y completa los $REQUIRED_WAIT_SECONDS s."
-                        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.text = "Volver a abrir anuncio"
+                        tvMessage.text = activity.getString(
+                            R.string.ad_dl_short,
+                            doneSec,
+                            leftSec,
+                            REQUIRED_WAIT_SECONDS,
+                        )
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.text =
+                            activity.getString(R.string.ad_dl_btn_reopen)
                     }
                 }
                 else -> Unit
@@ -726,9 +727,9 @@ object MonetagAds {
     ) {
         showRequiredAdThenRun(
             activity = activity,
-            title = "Anuncio 1 de 2 · 6 h aseguradas",
+            title = activity.getString(R.string.ad_title_step1),
             useDirectLink = false,
-            continueLabel = "Ir al anuncio 2 →",
+            continueLabel = activity.getString(R.string.ad_btn_go_step2),
             onSuccess = {
                 mainHandler.post {
                     if (activity.isFinishing || activity.isDestroyed) {
@@ -737,9 +738,9 @@ object MonetagAds {
                     }
                     showRequiredAdThenRun(
                         activity = activity,
-                        title = "Anuncio 2 de 2 · ¡último para 12 h!",
+                        title = activity.getString(R.string.ad_title_step2),
                         useDirectLink = true,
-                        continueLabel = "✓ Activar 12 horas",
+                        continueLabel = activity.getString(R.string.ad_btn_activate_12h),
                         onSuccess = onCompleteBoth,
                         onFailed = onCompleteFirstOnly,
                     )
@@ -791,7 +792,7 @@ object MonetagAds {
         }
 
         val btnClose = MaterialButton(activity).apply {
-            text = "✕ Cerrar"
+            text = activity.getString(R.string.ad_btn_close_x)
             textSize = 13f
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.parseColor("#374151"))

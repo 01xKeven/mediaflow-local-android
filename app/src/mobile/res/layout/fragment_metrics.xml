@@ -21,14 +21,14 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Métricas del Proxy"
+                android:text="@string/metrics_title"
                 android:textAppearance="?attr/textAppearanceTitleLarge" />
 
             <TextView
                 android:id="@+id/tvRefreshStatus"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="En vivo"
+                android:text="@string/metrics_live"
                 android:textSize="12sp"
                 android:textColor="?attr/colorPrimary" />
         </LinearLayout>
@@ -48,7 +48,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="TIEMPO ACTIVO"
+                    android:text="@string/metrics_uptime"
                     android:textAppearance="?attr/textAppearanceLabelSmall"
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:layout_marginBottom="4dp" />
@@ -86,7 +86,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="PETICIONES TOTALES"
+                        android:text="@string/metrics_total_reqs"
                         android:textAppearance="?attr/textAppearanceLabelSmall"
                         android:textColor="?attr/colorOnSurfaceVariant"
                         android:layout_marginBottom="4dp" />
@@ -116,7 +116,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="CONEXIONES ACTIVAS"
+                        android:text="@string/metrics_active_conns"
                         android:textAppearance="?attr/textAppearanceLabelSmall"
                         android:textColor="?attr/colorOnSurfaceVariant"
                         android:layout_marginBottom="4dp" />
@@ -146,7 +146,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="DATOS ENVIADOS"
+                    android:text="@string/metrics_bytes_out"
                     android:textAppearance="?attr/textAppearanceLabelSmall"
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:layout_marginBottom="4dp" />
@@ -175,7 +175,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="PETICIONES POR TIPO"
+                    android:text="@string/metrics_by_type"
                     android:textAppearance="?attr/textAppearanceLabelSmall"
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:layout_marginBottom="12dp" />
@@ -191,7 +191,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Stream directo"
+                        android:text="@string/metrics_stream"
                         android:textAppearance="?attr/textAppearanceBodyMedium" />
 
                     <TextView
@@ -301,7 +301,7 @@
             android:id="@+id/tvNotRunning"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="El proxy no está activo — inícialo en la pestaña Inicio."
+            android:text="@string/metrics_not_running"
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="?attr/colorOnSurfaceVariant"
             android:gravity="center"
